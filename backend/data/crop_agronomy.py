@@ -382,6 +382,22 @@ CROP_AGRONOMY = {
 }
 
 
+# Seasons in which each crop is usually grown. "any" = perennial or year-round.
+CROP_SEASONS = {
+    "rice": {"kharif"}, "maize": {"kharif", "rabi"}, "chickpea": {"rabi"},
+    "kidneybeans": {"kharif"}, "pigeonpeas": {"kharif"}, "mothbeans": {"kharif"},
+    "mungbean": {"kharif", "zaid"}, "blackgram": {"kharif", "rabi"}, "lentil": {"rabi"},
+    "watermelon": {"zaid", "kharif"}, "muskmelon": {"zaid"}, "cotton": {"kharif"},
+    "jute": {"kharif"}, "pomegranate": {"any"}, "banana": {"any"}, "mango": {"any"},
+    "grapes": {"any"}, "apple": {"any"}, "orange": {"any"}, "papaya": {"any"},
+    "coconut": {"any"}, "coffee": {"any"},
+}
+
+
+def grows_in_season(crop_name: str, season: str) -> bool:
+    return bool(CROP_SEASONS[crop_name] & {season, "any"})
+
+
 def get_crop_agronomy(crop_name: str) -> dict:
     """
     Returns agronomy data for a given crop.

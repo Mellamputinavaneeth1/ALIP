@@ -121,6 +121,15 @@ STATE_TO_REFERENCE_REGION = {
     "chhattisgarh": "raipur",
 }
 
+# All Indian states and Delhi, in lowercase.
+STATES = frozenset({
+    "andhra pradesh", "arunachal pradesh", "assam", "bihar", "chhattisgarh", "delhi",
+    "goa", "gujarat", "haryana", "himachal pradesh", "jharkhand", "karnataka",
+    "kerala", "madhya pradesh", "maharashtra", "manipur", "meghalaya", "mizoram",
+    "nagaland", "odisha", "punjab", "rajasthan", "sikkim", "tamil nadu",
+    "telangana", "tripura", "uttar pradesh", "uttarakhand", "west bengal",
+})
+
 _BY_LOWER_NAME = {name.lower(): name for name in REGIONS}
 
 

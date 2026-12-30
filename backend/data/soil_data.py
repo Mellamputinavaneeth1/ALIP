@@ -1,5 +1,8 @@
 # Region-wise soil data for Indian states
 # N = Nitrogen, P = Phosphorous, K = Potassium, pH = Soil pH
+#
+# These are project estimates on the scale of the training data, not measurements,
+# and no source was recorded for them. Look values up with services/crop_inputs.py.
 
 SOIL_DATA = {
     # Telangana
@@ -189,28 +192,3 @@ SOIL_DATA = {
     }
 }
 
-# Season wise rainfall data (mm)
-SEASON_RAINFALL = {
-    "kharif": 200.0,   # June - November (monsoon)
-    "rabi": 50.0,      # November - April (winter)
-    "zaid": 30.0,      # April - June (summer)
-    "annual": 100.0    # General
-}
-
-def get_soil_data(location: str) -> dict:
-    location_lower = location.lower().strip()
-
-    # Direct match
-    if location_lower in SOIL_DATA:
-        return SOIL_DATA[location_lower]
-
-    # Partial match
-    for key in SOIL_DATA:
-        if key in location_lower or location_lower in key:
-            return SOIL_DATA[key]
-
-    # Default fallback
-    return SOIL_DATA["default"]
-
-def get_rainfall(season: str) -> float:
-    return SEASON_RAINFALL.get(season.lower(), 100.0)

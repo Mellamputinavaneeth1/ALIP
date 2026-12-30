@@ -12,6 +12,7 @@ New in this version:
   - ML model removed entirely — rules outperform it and are transparent
 """
 
+import logging
 import requests
 import os
 from dotenv import load_dotenv
@@ -24,6 +25,16 @@ load_dotenv()
 API_KEY      = os.getenv("WEATHER_API_KEY")
 BASE_URL     = "http://api.openweathermap.org/data/2.5/weather"
 FORECAST_URL = "http://api.openweathermap.org/data/2.5/forecast"
+
+logger = logging.getLogger("uvicorn.error")
+
+
+def _weather_unavailable(error: Exception) -> dict:
+    """The error text can contain the request address with the API key, so only
+    the type of error is logged and nothing of it is returned."""
+    logger.error("Weather request failed: %s", type(error).__name__)
+    return {"success": False, "error": "Weather service unavailable"}
+
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Crop Disease Risk Rules
@@ -715,7 +726,7 @@ async def get_weather(location: str) -> dict:
     """Fetch current weather for a location. Used internally by disease_service."""
     try:
         params = {"q": location, "appid": API_KEY, "units": "metric"}
-        response = requests.get(BASE_URL, params=params)
+        response = requests.get(BASE_URL, params=params, timeout=10)
         data = response.json()
 
         if response.status_code != 200:
@@ -742,7 +753,7 @@ async def get_weather(location: str) -> dict:
         }
         return {"success": True, "weather": weather_data}
     except Exception as e:
-        return {"success": False, "error": str(e)}
+        return _weather_unavailable(e)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -753,7 +764,7 @@ async def get_weather_forecast(location: str) -> dict:
     """Fetch 5-day / 3-hour forecast and aggregate into daily summaries."""
     try:
         params   = {"q": location, "appid": API_KEY, "units": "metric"}
-        response = requests.get(FORECAST_URL, params=params)
+        response = requests.get(FORECAST_URL, params=params, timeout=10)
         data     = response.json()
 
         if response.status_code != 200:
@@ -792,7 +803,7 @@ async def get_weather_forecast(location: str) -> dict:
             "forecast": forecast_days[:5]
         }
     except Exception as e:
-        return {"success": False, "error": str(e)}
+        return _weather_unavailable(e)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -829,7 +840,7 @@ async def get_farm_dashboard(location: str, user_id: str, crops: Optional[List[s
 
         # Re-fetch raw 3-hour list for hourly entries
         raw_params = {"q": location, "appid": API_KEY, "units": "metric"}
-        raw_resp   = requests.get(FORECAST_URL, params=raw_params)
+        raw_resp   = requests.get(FORECAST_URL, params=raw_params, timeout=10)
         raw_data   = raw_resp.json()
         raw_list   = raw_data.get("list", []) if raw_resp.status_code == 200 else []
         hourly     = _build_hourly_entries(raw_list)
@@ -919,5 +930,4 @@ async def get_farm_dashboard(location: str, user_id: str, crops: Optional[List[s
         }
 
     except Exception as e:
-        print(f"Farm dashboard error: {e}")
-        return {"success": False, "error": str(e)}
+        return _weather_unavailable(e)

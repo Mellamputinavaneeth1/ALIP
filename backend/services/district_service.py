@@ -1,166 +1,130 @@
 """
-ALIP — District Service
-Resolves farmer-provided location (name or lat/lon) to a canonical district_id.
+Finds a farming district from a name or from coordinates.
+
+District IDs come from the feature table (services/lookup_service.py), which
+shares its IDs with the crop history table. Only districts in the feature table
+are supported, because the regional model needs both.
+
+Names must match a district or a known alternative name. Parts of names are
+never matched: that once turned "Visakhapatnam" into "Patna".
 """
 
-import os
-import sys
+import difflib
+import functools
 import math
+from typing import Optional
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
-from ml.data.district_centroids import (
-    DISTRICT_CENTROIDS, NAME_TO_ID, resolve_district_id, get_district_meta, STATE_DISTRICTS
-)
+from data.regions import resolve_region
+from ml.data.district_centroids import DISTRICT_CENTROIDS
+from services.lookup_service import load_lookup
+
+MAX_DISTANCE_KM = 50.0
+
+# Other spellings, new names, and cities whose district has a different name.
+# The records end in 2014, so they use the districts that existed then.
+DISTRICT_ALIASES = {
+    # Andhra Pradesh
+    "visakhapatnam": "visakhapatanam",
+    "nellore": "spsr nellore",
+    "vijayawada": "krishna",
+    "machilipatnam": "krishna",
+    "kakinada": "east godavari",
+    "rajahmundry": "east godavari",
+    "eluru": "west godavari",
+    "ongole": "prakasam",
+    "tirupati": "chittoor",
+    # Telangana
+    "mahabubnagar": "mahbubnagar",
+    "rangareddy": "rangareddi",
+    # Karnataka
+    "bangalore": "bengaluru urban",
+    "belagavi": "belgaum",
+    "ballari": "bellary",
+    "vijayapura": "bijapur",
+    "kalaburagi": "gulbarga",
+    "shivamogga": "shimoga",
+    "tumakuru": "tumkur",
+    "mangalore": "dakshin kannad",
+    # Uttar Pradesh
+    "kanpur": "kanpur nagar",
+    "prayagraj": "allahabad",
+    "ayodhya": "faizabad",
+    # Maharashtra
+    "dharashiv": "osmanabad",
+}
+
+
+@functools.lru_cache(maxsize=1)
+def _districts() -> dict[str, list[dict]]:
+    """All supported districts by lowercase name. Two states can share a name."""
+    table = load_lookup()[["district_id", "district_name", "state"]].drop_duplicates()
+    districts: dict[str, list[dict]] = {}
+    for row in table.sort_values(["state", "district_name"]).to_dict("records"):
+        districts.setdefault(row["district_name"].strip().lower(), []).append(row)
+    return districts
+
+
+def find_district(text: Optional[str]) -> Optional[dict]:
+    """The district for a name such as "Guntur" or "Aurangabad, Bihar"."""
+    parts = [part.strip().lower() for part in (text or "").split(",")]
+    name = (resolve_region(parts[0]) or parts[0]).lower()
+    matches = _districts().get(name) or _districts().get(DISTRICT_ALIASES.get(name, ""), [])
+    states = {match["state"].lower() for matches_ in _districts().values() for match in matches_}
+    wanted_state = next((part for part in parts[1:] if part in states), None)
+    if wanted_state:
+        return next((match for match in matches if match["state"].lower() == wanted_state), None)
+    # Aurangabad is in both Bihar and Maharashtra. The larger one comes last.
+    return matches[-1] if matches else None
+
+
+def suggest_districts(text: str, count: int = 3) -> list[str]:
+    """Supported names that look like a misspelled one."""
+    known = {**{key: rows[-1]["district_name"] for key, rows in _districts().items()},
+             **{alias: alias.title() for alias in DISTRICT_ALIASES}}
+    close = difflib.get_close_matches(text.split(",")[0].strip().lower(), known, n=count, cutoff=0.75)
+    return [known[key] for key in close]
 
 
 def resolve_district(location: str = None, lat: float = None, lon: float = None) -> dict:
-    """
-    Resolves a location to a canonical district.
-    Priority: lat/lon > name string
-    Returns: {district_id, district_name, state, lat, lon, found: bool, method: str}
-    """
-    # ── Try lat/lon spatial resolution ────────────────────────────────────────
+    """Coordinates are used first if both are given, then the name."""
     if lat is not None and lon is not None:
-        result = _resolve_by_latlon(lat, lon)
-        if result["found"]:
-            return result
+        nearest = _nearest_district(lat, lon)
+        if nearest:
+            return nearest
 
-    # ── Try name resolution ───────────────────────────────────────────────────
-    if location:
-        did = resolve_district_id(location)
-        if did:
-            meta = get_district_meta(did)
-            return {
-                "district_id":   did,
-                "district_name": meta["name"],
-                "state":         meta["state"],
-                "lat":           meta["lat"],
-                "lon":           meta["lon"],
-                "found":         True,
-                "method":        "name_match",
-            }
-
+    district = find_district(location)
+    if district:
+        return {**district, "found": True, "method": "name_match"}
     return {
-        "district_id":   None,
-        "district_name": location or "Unknown",
-        "state":         None,
-        "lat":           lat,
-        "lon":           lon,
-        "found":         False,
-        "method":        "unresolved",
+        "district_id": None, "district_name": location or "Unknown", "state": None,
+        "found": False, "method": "unresolved",
     }
 
 
-_spatial_index = None
-
-def _load_spatial_index():
-    global _spatial_index
-    if _spatial_index is not None:
-        return _spatial_index
-    import pickle
-    index_path = os.path.join(os.path.dirname(__file__), '..', 'ml', 'data', 'raw', 'district_spatial_index.pkl')
-    if not os.path.exists(index_path):
+def _nearest_district(lat: float, lon: float) -> Optional[dict]:
+    """Nearest of the districts with known coordinates, if within 50 km."""
+    distance, place = min(
+        ((_haversine(lat, lon, place["lat"], place["lon"]), place) for place in DISTRICT_CENTROIDS.values()),
+        key=lambda item: item[0],
+    )
+    district = find_district(f"{place['name']}, {place['state']}") if distance <= MAX_DISTANCE_KM else None
+    if not district:
         return None
-    try:
-        with open(index_path, 'rb') as f:
-            _spatial_index = pickle.load(f)
-        return _spatial_index
-    except Exception:
-        return None
-
-def _resolve_by_polygon(lat: float, lon: float) -> dict:
-    gdf = _load_spatial_index()
-    if gdf is None:
-        return {'found': False}
-    try:
-        from shapely.geometry import Point
-        point = Point(lon, lat)
-        matches = gdf[gdf.geometry.contains(point)]
-        if len(matches) == 0:
-            return {'found': False}
-        
-        row = matches.iloc[0]
-        district_name = row['district_norm']
-        state_norm = row.get('state_norm', '')
-        
-        did = resolve_district_id(district_name)
-        if not did:
-            did = resolve_district_id(district_name + ' ' + state_norm)
-            
-        return {
-            "district_id":   did,
-            "district_name": district_name,
-            "state":         state_norm,
-            "lat":           lat,
-            "lon":           lon,
-            "found":         True,
-            "method":        "polygon"
-        }
-    except Exception:
-        return {'found': False}
-
-def _resolve_by_latlon(lat: float, lon: float) -> dict:
-    """Find nearest district centroid by Haversine distance."""
-    poly_res = _resolve_by_polygon(lat, lon)
-    if poly_res.get('found'):
-        return poly_res
-
-    best_did, best_dist = None, float('inf')
-    for did, meta in DISTRICT_CENTROIDS.items():
-        dist = _haversine(lat, lon, meta["lat"], meta["lon"])
-        if dist < best_dist:
-            best_dist = dist
-            best_did = did
-
-    if best_did and best_dist <= 50.0:   # within 50 km -> confident spatial match
-        meta = get_district_meta(best_did)
-        return {
-            "district_id":   best_did,
-            "district_name": meta["name"],
-            "state":         meta["state"],
-            "lat":           meta["lat"],
-            "lon":           meta["lon"],
-            "found":         True,
-            "method":        "haversine_nearest",
-            "distance_km":   round(best_dist, 1),
-        }
-    return {"found": False}
+    return {**district, "found": True, "method": "haversine_nearest", "distance_km": round(distance, 1)}
 
 
 def _haversine(lat1, lon1, lat2, lon2) -> float:
     """Great-circle distance in km."""
-    R = 6371.0
     dlat = math.radians(lat2 - lat1)
     dlon = math.radians(lon2 - lon1)
-    a = math.sin(dlat/2)**2 + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dlon/2)**2
-    return R * 2 * math.asin(math.sqrt(a))
+    a = (math.sin(dlat / 2) ** 2
+         + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dlon / 2) ** 2)
+    return 6371.0 * 2 * math.asin(math.sqrt(a))
 
 
 def list_supported_districts() -> list:
-    """Returns list of all supported districts with metadata."""
-    return [
-        {
-            "district_id":   did,
-            "district_name": meta["name"],
-            "state":         meta["state"],
-        }
-        for did, meta in DISTRICT_CENTROIDS.items()
-    ]
+    return [district for matches in _districts().values() for district in matches]
 
 
 def get_district_info(district_id: str) -> dict | None:
-    """Returns full district metadata including allowed crops per season."""
-    from ml.data.district_centroids import DISTRICT_CROP_CALENDAR
-    meta = get_district_meta(district_id)
-    if not meta:
-        return None
-    calendar = DISTRICT_CROP_CALENDAR.get(district_id, {})
-    return {
-        "district_id":   district_id,
-        "district_name": meta["name"],
-        "state":         meta["state"],
-        "lat":           meta["lat"],
-        "lon":           meta["lon"],
-        "kharif_crops":  calendar.get("kharif", []),
-        "rabi_crops":    calendar.get("rabi", []),
-    }
+    return next((d for d in list_supported_districts() if d["district_id"] == district_id), None)

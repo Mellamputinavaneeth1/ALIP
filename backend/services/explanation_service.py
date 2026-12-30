@@ -5,10 +5,12 @@ Translates model SHAP values into farmer-readable reason strings.
 
 import os
 import sys
+import logging
 import numpy as np
-import joblib
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+
+logger = logging.getLogger("uvicorn.error")
 
 # ── Human-readable templates per feature direction ─────────────────────────────
 SHAP_TEMPLATES = {
@@ -111,31 +113,6 @@ def generate_reasons(model, feature_vector: list, top_n: int = 3) -> list:
         return reasons
 
     except Exception:
-        # Fallback: rule-based reasons if SHAP fails
-        return _rule_based_reasons(feature_vector)
-
-
-def _rule_based_reasons(feature_vector: list) -> list:
-    """Fallback when SHAP is unavailable."""
-    reasons = []
-    feat = dict(zip(FEATURE_COLS, feature_vector))
-
-    rain = feat.get("rainfall_total", 100)
-    if rain >= 80:
-        reasons.append(SHAP_TEMPLATES["rainfall_total"]["positive"])
-    else:
-        reasons.append(SHAP_TEMPLATES["rainfall_total"]["negative"])
-
-    ph = feat.get("soil_ph", 6.8)
-    if 5.5 <= ph <= 8.0:
-        reasons.append(SHAP_TEMPLATES["soil_ph"]["positive"])
-    else:
-        reasons.append(SHAP_TEMPLATES["soil_ph"]["negative"])
-
-    irr = feat.get("lagged_irrigated_share", 0.4)
-    if irr >= 0.4:
-        reasons.append(SHAP_TEMPLATES["lagged_irrigated_share"]["positive"])
-    else:
-        reasons.append(SHAP_TEMPLATES["lagged_irrigated_share"]["negative"])
-
-    return reasons[:3]
+        # No explanation is better than one that does not come from the model.
+        logger.exception("Could not explain the regional crop score")
+        return []

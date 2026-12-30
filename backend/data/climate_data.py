@@ -1,8 +1,10 @@
 """
 ALIP — Climate Data Module
-Historical climate normals for Indian regions (based on IMD 1991-2020 normals).
-6 climate zones covering all major Indian agricultural regions.
-No external API needed — data embedded directly.
+Typical climate values for 6 Indian climate zones.
+
+The rainfall values are on the scale of the training data (20 to 300), not real
+seasonal totals. They are project estimates and have not been checked against IMD
+records. Look values up with services/crop_inputs.py.
 """
 
 # ─── Climate Zone Profiles ───────────────────────────────────────────────────
@@ -67,12 +69,20 @@ REGION_CLIMATE_ZONE = {
     "guntur":        "semi_arid",
     "tirupati":      "semi_arid",
     "kurnool":       "semi_arid",
+    "kakinada":      "coastal",
+    "rajahmundry":   "coastal",
+    "eluru":         "coastal",
+    "machilipatnam": "coastal",
+    "nellore":       "coastal",
+    "ongole":        "coastal",
+    "srikakulam":    "coastal",
 
     # Punjab / Haryana — subtropical
     "punjab":        "subtropical",
     "ludhiana":      "subtropical",
     "amritsar":      "subtropical",
     "haryana":       "subtropical",
+    "delhi":         "subtropical",
     "chandigarh":    "subtropical",
     "ambala":        "subtropical",
 
@@ -219,34 +229,3 @@ CROP_CLIMATE_ZONE = {
     "coffee":       "temperate_hills",
 }
 
-
-def get_climate_zone(location: str) -> str:
-    """Returns the climate zone key for a given location string."""
-    loc = location.lower().strip()
-    if loc in REGION_CLIMATE_ZONE:
-        return REGION_CLIMATE_ZONE[loc]
-    for key in REGION_CLIMATE_ZONE:
-        if key in loc or loc in key:
-            return REGION_CLIMATE_ZONE[key]
-    return "semi_arid"  # default for India
-
-
-def get_climate_normals(location: str, season: str) -> dict:
-    """
-    Returns historical climate normals for a given location and season.
-    Returns: {avg_temperature, avg_humidity, seasonal_rainfall, climate_zone}
-    """
-    zone_key = get_climate_zone(location)
-    season_key = season.lower().strip()
-    if season_key not in ("kharif", "rabi", "zaid"):
-        season_key = "kharif"
-
-    zone_data = CLIMATE_ZONES[zone_key][season_key]
-    return {
-        "avg_temperature":  zone_data["avg_temperature"],
-        "avg_humidity":     zone_data["avg_humidity"],
-        "seasonal_rainfall": zone_data["seasonal_rainfall"],
-        "climate_zone":     zone_key,
-        "climate_description": CLIMATE_ZONES[zone_key]["description"],
-        "season_used":      season_key,
-    }

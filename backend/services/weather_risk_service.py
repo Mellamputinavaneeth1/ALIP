@@ -114,10 +114,10 @@ async def fetch_forecast(lat: float, lng: float) -> list:
         )
         return []
     except httpx.RequestError as exc:
-        print(f"[weather_risk] OWM request error: {exc}")
+        print(f"[weather_risk] OWM request error: {type(exc).__name__}")
         return []
     except Exception as exc:
-        print(f"[weather_risk] Unexpected error fetching forecast: {exc}")
+        print(f"[weather_risk] Unexpected error fetching forecast: {type(exc).__name__}")
         return []
 
 

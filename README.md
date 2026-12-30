@@ -77,9 +77,20 @@ The tests need no internet, database or keys. Some are skipped because their tra
 | `requirements-dev.txt` | Running the tests |
 | `requirements-train.txt` | Training models and drawing figures |
 
+## Retrain the crop model
+
+```powershell
+cd backend
+venv\Scripts\python.exe scripts\train_crop_model.py
+```
+
+This saves the model and its test results (`data/crop_model_info.json`).
+
 ## Known limits
 
 - **Disease detection does not work yet.** The trained model, `ml_models/multicrop_model_v2.pt`, is not in the repository. Ignore any result until it is added.
+- **Crop recommendations by location are rough.** Soil and rainfall values are estimates without a recorded source. A high model probability does not make a result reliable.
+- The District History tab covers 8 states and uses crop records up to 2014.
 - Login tokens last 30 minutes by default. There is no password reset yet.
 - Prices, demand levels and region details are estimates, not live market data.
 
