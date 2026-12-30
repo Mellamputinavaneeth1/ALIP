@@ -1,7 +1,9 @@
 """
 ALIP — Price Trajectory Service
-Predicts 7-day price decay for crops under oversupply conditions.
+Projects a 7-day price path for crops under oversupply conditions.
 Uses analytical polynomial decay calibrated by perishability tier.
+
+This is a rule with assumed elasticities, not a forecast learned from past prices.
 """
 
 from typing import Dict, List, Optional
@@ -97,29 +99,29 @@ def compute_price_trajectory(
 
     if break_even_day is not None and break_even_day <= 2:
         recommendation = (
-            f"Act immediately — {crop_key} ({tier_label}) prices will drop "
-            f"₹{day_losses_per_100kg[min(2, days-1)]:.0f}/100kg by day 3. "
+            f"Act immediately — {crop_key} ({tier_label}) prices are projected to drop "
+            f"₹{day_losses_per_100kg[min(2, days-1)]:.0f}/100kg by day {min(2, days-1)}. "
             f"Transport cost breaks even on day {break_even_day}."
         )
     elif break_even_day is not None and break_even_day <= 4:
         recommendation = (
-            f"Act within {break_even_day} days — prices decay "
+            f"Act within {break_even_day} days — the projected loss is "
             f"₹{loss_per_day_avg:.0f}/100kg per day. "
             f"After day {break_even_day}, waiting costs more than transport."
         )
     elif total_loss_7d > 500:
         recommendation = (
-            f"Significant decay expected — ₹{total_loss_7d:.0f}/100kg loss "
+            f"Large projected loss: ₹{total_loss_7d:.0f}/100kg "
             f"over {days} days. Redistribute to preserve value."
         )
     elif total_loss_7d > 200:
         recommendation = (
-            f"Moderate decay — ₹{total_loss_7d:.0f}/100kg over {days} days. "
+            f"Moderate projected loss: ₹{total_loss_7d:.0f}/100kg over {days} days. "
             f"Monitor and redistribute if urgency score rises."
         )
     else:
         recommendation = (
-            f"Low decay risk — ₹{total_loss_7d:.0f}/100kg over {days} days. "
+            f"Small projected loss: ₹{total_loss_7d:.0f}/100kg over {days} days. "
             f"Price stable enough to hold if storage permits."
         )
 

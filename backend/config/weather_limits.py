@@ -51,3 +51,9 @@ HUMIDITY_ALERT = 90
 # A notification is sent only from "heavy rain" as the India Meteorological
 # Department defines it, so farmers do not get one on every monsoon day.
 HEAVY_RAIN_WARNING = 64.5                                   # mm in 24 hours
+
+# ── Trucks (Module 7). Project choice ────────────────────────────────────────
+# The risk becomes medium, high and critical at these values, in 24 hours.
+TRANSPORT_RAIN_MM = (5, 15, 30)
+TRANSPORT_WIND_KMH = (20, 40, 60)
+TRANSPORT_HEAT_C = (30, 35, 40, 45)     # no risk up to the first value

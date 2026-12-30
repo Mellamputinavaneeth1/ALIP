@@ -36,7 +36,7 @@ const modules = [
     {
       icon:        '📊',
       title:       'Demand Analysis',
-      description: 'Analyze regional crop demand and alerts',
+      description: 'Find the best market for a crop',
       color:       '#9b59b6',
       path:        '/demand'
     },
@@ -48,6 +48,13 @@ const modules = [
       path:        '/listings'
     },
     {
+      icon:        '🚚',
+      title:       'My Shipments',
+      description: 'Send, receive and rate shipments',
+      color:       '#16a085',
+      path:        '/shipments'
+    },
+    {
       icon:        '🗺️',
       title:       'Regional Supply',
       description: 'Check crop supply by region',
@@ -57,7 +64,7 @@ const modules = [
     {
       icon:        '🔔',
       title:       'Notifications',
-      description: 'Answers from farmers and unusual supply',
+      description: 'Answers, shipments and unusual supply',
       color:       '#e74c3c',
       path:        '/notifications'
     }

@@ -33,18 +33,8 @@
 
 .da-header h1 {
   font-size: 18px; font-weight: 700;
-  background: linear-gradient(135deg, #52b788, #40916c);
-  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-  margin: 0;
+  color: #52b788; margin: 0;
 }
-.da-badge {
-  margin-left: auto;
-  padding: 4px 12px; border-radius: 20px;
-  font-size: 11px; font-weight: 600; letter-spacing: 0.5px;
-  background: rgba(82,183,136,0.12); color: #52b788;
-  border: 1px solid rgba(82,183,136,0.2);
-}
-
 /* ─── Content ─────────────────────────────────────────── */
 .da-body { padding: 24px 28px 48px; max-width: 1400px; margin: 0 auto; }
 
@@ -68,7 +58,7 @@
 }
 .da-input-group label {
   font-size: 11px; font-weight: 600;
-  color: #64748b; text-transform: uppercase; letter-spacing: 0.8px;
+  color: #94a3b8; text-transform: uppercase; letter-spacing: 0.8px;
 }
 .da-input-group input,
 .da-input-group select {
@@ -83,13 +73,13 @@
 .da-input-group select:focus {
   border-color: rgba(82,183,136,0.4);
 }
-.da-input-group input::placeholder { color: #475569; }
+.da-input-group input::placeholder { color: #94a3b8; }
 .da-input-group select option { background: #0f172a; color: #e2e8f0; }
 
 .da-analyze-btn {
   align-self: flex-end;
   padding: 10px 28px; border: none; border-radius: 10px;
-  background: linear-gradient(135deg, #52b788, #40916c);
+  background: #2d7a53;
   color: #fff; font-size: 14px; font-weight: 700;
   cursor: pointer; transition: all 0.25s;
   letter-spacing: 0.3px; min-width: 140px;
@@ -115,7 +105,7 @@
 }
 .da-metric-label {
   font-size: 11px; font-weight: 600;
-  color: #64748b; text-transform: uppercase;
+  color: #94a3b8; text-transform: uppercase;
   letter-spacing: 0.8px; margin-bottom: 8px;
 }
 .da-metric-value {
@@ -127,11 +117,6 @@
 }
 
 /* ─── Urgency Badge ───────────────────────────────────── */
-.da-urgency-watch    { color: #22c55e; }
-.da-urgency-high     { color: #f59e0b; }
-.da-urgency-critical { color: #ef4444; }
-.da-urgency-emergency{ color: #ff2d55; text-shadow: 0 0 12px rgba(255,45,85,0.4); }
-
 .da-urgency-tag {
   display: inline-block; padding: 3px 10px;
   border-radius: 6px; font-size: 11px; font-weight: 700;
@@ -171,12 +156,6 @@
 
 /* ─── Price Chart ─────────────────────────────────────── */
 .da-chart-wrap { width: 100%; height: 240px; }
-.da-break-even-note {
-  margin-top: 10px; padding: 8px 12px;
-  background: rgba(245,158,11,0.08);
-  border: 1px solid rgba(245,158,11,0.15);
-  border-radius: 8px; font-size: 12px; color: #f59e0b;
-}
 .da-trajectory-rec {
   margin-top: 10px; padding: 8px 12px;
   background: rgba(82,183,136,0.08);
@@ -185,19 +164,6 @@
 }
 
 /* ─── Seasonal Card ───────────────────────────────────── */
-.da-seasonal-badge {
-  display: inline-block; padding: 4px 10px;
-  border-radius: 6px; font-size: 11px; font-weight: 600;
-  margin-bottom: 10px;
-}
-.da-seasonal-badge.peak {
-  background: rgba(245,158,11,0.12); color: #f59e0b;
-  border: 1px solid rgba(245,158,11,0.2);
-}
-.da-seasonal-badge.off-peak {
-  background: rgba(82,183,136,0.12); color: #52b788;
-  border: 1px solid rgba(82,183,136,0.2);
-}
 .da-seasonal-text {
   font-size: 13px; color: #94a3b8; line-height: 1.6;
   margin: 0;
@@ -208,32 +174,6 @@
   border: 1px solid rgba(59,130,246,0.15);
   border-radius: 8px; font-size: 12px; color: #60a5fa;
 }
-
-/* ─── Destination Table ───────────────────────────────── */
-.da-dest-table {
-  width: 100%; border-collapse: separate;
-  border-spacing: 0 6px;
-}
-.da-dest-table thead th {
-  text-align: left; padding: 8px 12px;
-  font-size: 10px; font-weight: 700;
-  color: #475569; text-transform: uppercase;
-  letter-spacing: 0.8px; border-bottom: 1px solid rgba(255,255,255,0.06);
-}
-.da-dest-table tbody tr {
-  background: rgba(30,41,59,0.4);
-  transition: background 0.2s;
-  cursor: pointer;
-}
-.da-dest-table tbody tr:hover {
-  background: rgba(30,41,59,0.7);
-}
-.da-dest-table td {
-  padding: 12px; font-size: 13px;
-  border-top: 1px solid rgba(255,255,255,0.03);
-}
-.da-dest-table td:first-child { border-radius: 8px 0 0 8px; }
-.da-dest-table td:last-child  { border-radius: 0 8px 8px 0; }
 
 /* ─── Score Bar ───────────────────────────────────────── */
 .da-score-bar-wrap {
@@ -249,7 +189,7 @@
 /* ─── Status Badges ───────────────────────────────────── */
 .da-status {
   display: inline-block; padding: 3px 8px;
-  border-radius: 5px; font-size: 10px; font-weight: 700;
+  border-radius: 5px; font-size: 12px; font-weight: 700;
   letter-spacing: 0.3px;
 }
 .da-status.low      { background: rgba(34,197,94,0.12);  color: #22c55e; }
@@ -263,30 +203,12 @@
 /* ─── Ship Button ─────────────────────────────────────── */
 .da-ship-btn {
   padding: 6px 14px; border: none; border-radius: 6px;
-  background: linear-gradient(135deg, #52b788, #40916c);
-  color: #fff; font-size: 11px; font-weight: 700;
+  background: #2d7a53;
+  color: #fff; font-size: 13px; font-weight: 700;
   cursor: pointer; transition: all 0.2s;
   white-space: nowrap;
 }
-.da-ship-btn:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(82,183,136,0.25); }
-
-/* ─── Allocation Summary ──────────────────────────────── */
-.da-alloc {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 12px; margin-top: 16px;
-}
-.da-alloc-item {
-  background: rgba(30,41,59,0.4);
-  border-radius: 10px; padding: 14px;
-  text-align: center;
-}
-.da-alloc-item .da-alloc-val {
-  font-size: 22px; font-weight: 800; color: #52b788;
-}
-.da-alloc-item .da-alloc-label {
-  font-size: 11px; color: #64748b; margin-top: 4px;
-  text-transform: uppercase; letter-spacing: 0.5px;
-}
+.da-ship-btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(82,183,136,0.25); }
 
 /* ─── Ship Modal ──────────────────────────────────────── */
 .da-modal-overlay {
@@ -304,13 +226,6 @@
 .da-modal h3 {
   font-size: 18px; font-weight: 700; margin: 0 0 20px; color: #e2e8f0;
 }
-.da-modal-row {
-  display: flex; justify-content: space-between; align-items: center;
-  padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.06);
-  font-size: 13px;
-}
-.da-modal-row .label { color: #64748b; }
-.da-modal-row .value { color: #e2e8f0; font-weight: 600; }
 .da-modal-actions {
   display: flex; gap: 12px; margin-top: 24px;
 }
@@ -320,7 +235,7 @@
   border: none; transition: all 0.2s;
 }
 .da-modal-confirm {
-  background: linear-gradient(135deg, #52b788, #40916c); color: #fff;
+  background: #2d7a53; color: #fff;
 }
 .da-modal-confirm:hover { box-shadow: 0 6px 20px rgba(82,183,136,0.3); }
 .da-modal-cancel {
@@ -343,25 +258,64 @@
   animation: da-spin 0.8s linear infinite;
 }
 @keyframes da-spin { to { transform: rotate(360deg); } }
-.da-loading-text { font-size: 14px; color: #64748b; }
+.da-loading-text { font-size: 14px; color: #94a3b8; }
 
 /* ─── Empty State ─────────────────────────────────────── */
 .da-empty {
   text-align: center; padding: 60px 20px;
-  color: #475569;
+  color: #94a3b8;
 }
 .da-empty-icon { font-size: 48px; margin-bottom: 16px; opacity: 0.5; }
-.da-empty h3 { font-size: 18px; font-weight: 600; color: #64748b; margin: 0 0 8px; }
-.da-empty p { font-size: 13px; color: #475569; margin: 0; }
+.da-empty h3 { font-size: 18px; font-weight: 600; color: #94a3b8; margin: 0 0 8px; }
+.da-empty p { font-size: 13px; color: #94a3b8; margin: 0; }
 
-/* ─── ROI Badge ───────────────────────────────────────── */
-.da-roi {
-  display: inline-block; padding: 2px 8px;
-  border-radius: 5px; font-size: 11px; font-weight: 700;
-}
-.da-roi.good   { background: rgba(34,197,94,0.12);  color: #22c55e; }
-.da-roi.ok     { background: rgba(245,158,11,0.12); color: #f59e0b; }
-.da-roi.bad    { background: rgba(239,68,68,0.12);  color: #ef4444; }
+/* ─── Module 7 screen ─────────────────────────────────── */
+.da-header-right { margin-left: auto; }
+.da-input-row + .da-input-row { margin-top: 14px; }
+.da-input-group select, .da-input-group input { width: 100%; min-width: 0; }
+.da-input-group select:disabled { opacity: 0.7; }
+.da-page :focus-visible { outline: 2px solid #60a5fa; outline-offset: 2px; }
+.da-ship-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.da-good { color: #22c55e; }
+.da-bad { color: #f87171; }
+.da-status.unknown { background: rgba(148,163,184,0.15); color: #cbd5e1; }
+.da-hint { margin: 10px 0 0; font-size: 13px; color: #94a3b8; line-height: 1.5; }
+.da-section { margin: 28px 0 12px; font-size: 18px; }
+.da-summary { margin-bottom: 20px; border-color: rgba(34,197,94,0.35); }
+.da-summary-warn { border-color: rgba(245,158,11,0.5); }
+.da-summary p { margin: 6px 0 0; font-size: 15px; line-height: 1.6; }
+
+.da-dests { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); gap: 16px; margin-top: 12px; align-items: start; }
+.da-dest { background: rgba(15,23,42,0.65); border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; padding: 18px; }
+.da-dest-head { display: flex; align-items: center; gap: 12px; }
+.da-dest-rank { font-size: 20px; font-weight: 800; color: #94a3b8; }
+.da-dest-name { flex: 1; min-width: 0; }
+.da-dest-name h4 { margin: 0; font-size: 17px; }
+.da-dest-name span { font-size: 13px; color: #94a3b8; }
+.da-loss { display: block; margin-top: 2px; font-size: 13px; color: #f87171; }
+.da-dest-score { text-align: right; }
+.da-dest-score strong { display: block; font-size: 24px; line-height: 1.1; }
+.da-dest-score small { font-size: 13px; color: #94a3b8; font-weight: 400; }
+.da-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin: 16px 0; }
+.da-fact { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; font-size: 15px; }
+.da-fact-label, .da-fact small { font-size: 12px; color: #94a3b8; line-height: 1.4; }
+
+.da-why summary { cursor: pointer; font-size: 14px; color: #93c5fd; }
+.da-why p { margin: 8px 0 0; font-size: 13px; color: #cbd5e1; line-height: 1.6; }
+.da-need { margin-bottom: 8px; }
+.da-factor { display: grid; grid-template-columns: 160px 1fr; gap: 0 12px; align-items: center; padding: 8px 0; font-size: 13px; }
+.da-factor small { color: #94a3b8; }
+.da-factor p { grid-column: 1 / -1; margin: 2px 0 0; color: #94a3b8; }
+.da-dest .da-ship-btn { margin-top: 14px; padding: 9px 16px; }
+
+.da-excluded { margin: 16px 0 28px; font-size: 13px; color: #cbd5e1; }
+.da-excluded ul, .da-plan ul { margin: 6px 0; padding-left: 20px; line-height: 1.7; }
+.da-plan { margin-bottom: 28px; font-size: 14px; }
+.da-plan h3 { margin: 0 0 8px; font-size: 16px; }
+.da-modal { max-height: 92vh; overflow-y: auto; }
+.da-modal .da-input-group { margin-bottom: 14px; }
+.da-modal small { font-size: 12px; color: #94a3b8; }
+.da-modal small.da-bad { color: #f87171; }
 
 /* ─── Responsive ──────────────────────────────────────── */
 @media (max-width: 900px) {
@@ -369,10 +323,10 @@
   .da-input-row { flex-direction: column; }
   .da-metrics { grid-template-columns: 1fr 1fr; }
   .da-body { padding: 16px; }
-  .da-dest-table { font-size: 11px; }
 }
 @media (max-width: 600px) {
   .da-metrics { grid-template-columns: 1fr; }
+  .da-header { padding: 0 14px; gap: 10px; }
+  .da-factor { grid-template-columns: 120px 1fr; }
   .da-header h1 { font-size: 15px; }
-  .da-alloc { grid-template-columns: 1fr 1fr; }
 }

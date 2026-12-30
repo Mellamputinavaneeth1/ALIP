@@ -4,7 +4,7 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 
-from services import listing_service, regional_supply_service, weather_alerts
+from services import listing_service, regional_supply_service, shipment_service, weather_alerts
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -12,6 +12,7 @@ HOUR = 3600
 JOBS = (
     (regional_supply_service.record_today, HOUR),
     (listing_service.announce_expired, HOUR),
+    (shipment_service.cancel_unsent, HOUR),
     (weather_alerts.check_all_places, 3 * HOUR),
 )
 

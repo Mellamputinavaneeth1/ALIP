@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   cancelInterest, getErrorMessage, getMarketListings, getMyRequests, sendInterest,
@@ -37,6 +37,7 @@ function RequestForm({ listing, busy, onSend, onCancel }) {
 }
 
 export default function AllListings() {
+  const navigate = useNavigate();
   const lists = useMarketLists();
   const [params] = useSearchParams();
   const [view, setView] = useState(params.get('view') === 'requests' ? 'requests' : 'open');
@@ -99,7 +100,8 @@ export default function AllListings() {
   const card = (listing) => {
     const mine = listing.my_interest;
     const open = listing.status === 'available' && listing.has_owner;
-    const canCancel = mine && (mine.status === 'pending' || (mine.status === 'accepted' && listing.status === 'reserved'));
+    const canCancel = mine && (mine.status === 'pending' || (mine.status === 'accepted' && listing.status === 'reserved' && !listing.shipped_kg));
+    const toSend = mine?.status === 'accepted' ? listing.quantity_kg - listing.shipped_kg : 0;
     return (
       <article key={listing.id} className="mk-card">
         <div className="mk-card-top"><h3>{listing.crop_label}</h3><StatusBadge status={listing.status} /></div>
@@ -126,6 +128,11 @@ export default function AllListings() {
           />
         ) : (
           <div className="mk-actions">
+            {toSend > 0 && (
+              <button type="button" className="mk-btn mk-btn-broker" onClick={() => navigate(`/demand?listing=${listing.id}`)}>
+                Find a market for {kg(toSend)}
+              </button>
+            )}
             {open && mine?.status !== 'pending' && (
               <button type="button" className="mk-btn mk-btn-broker" disabled={busy} onClick={() => setAsking(listing.id)}>
                 {mine ? 'Send a new request' : "I'm interested"}

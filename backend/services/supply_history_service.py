@@ -121,90 +121,30 @@ async def recent_pairs(days: int) -> list[tuple[str, str]]:
 # ---------------------------------------------------------------------------
 # 3. compute_zscore  (synchronous – pure math)
 # ---------------------------------------------------------------------------
-def compute_zscore(
-    supply_history: list[float],
-    current_supply: float,
-) -> dict[str, Any]:
-    """Compute z-score anomaly metrics for *current_supply* against
-    a list of historical supply values.
+Z_LEVELS = ((1.5, "normal"), (2.5, "elevated"), (3.5, "significant"))  # from the document
+DAYS_NEEDED = 7
 
-    Parameters
-    ----------
-    supply_history:
-        Historical supply values (e.g. ``total_supply_kg`` for each day).
-    current_supply:
-        Today's supply value to evaluate.
 
-    Returns
-    -------
-    dict
-        Keys: ``mean_30d``, ``std_30d``, ``z_score``, ``anomaly_level``,
-        ``interpretation``, ``data_points``, ``sufficient_data``.
+def compute_zscore(past_days: list[float], current_supply: float) -> dict[str, Any]:
+    """How unusual today's supply is. `past_days` must not include today.
 
-    Notes
-    -----
-    Anomaly levels based on absolute z-score:
-
-    * ``< 1.0`` → **normal** – "Supply within normal variation"
-    * ``1.0 – 2.0`` → **elevated** – "Supply above average, worth monitoring"
-    * ``2.0 – 3.0`` → **significant** – "Supply significantly above normal — HIGH anomaly"
-    * ``> 3.0`` → **critical** – "Extreme supply spike — CRITICAL anomaly"
-
-    If fewer than 7 data points are available the function returns
-    ``sufficient_data=False`` with ``z_score=0`` and
-    ``anomaly_level="insufficient_data"``.
+    `z_score` is None if it cannot be calculated: with fewer than seven days, or
+    if every day had exactly the same supply.
     """
-    data_points = len(supply_history)
-
-    # ---- Insufficient data guard ----
-    if data_points < 7:
-        return {
-            "mean_30d": 0.0,
-            "std_30d": 0.0,
-            "z_score": 0.0,
-            "anomaly_level": "insufficient_data",
-            "interpretation": (
-                f"Only {data_points} data point(s) available; "
-                "need at least 7 for meaningful analysis"
-            ),
-            "data_points": data_points,
-            "sufficient_data": False,
-        }
-
-    # ---- Compute statistics ----
-    arr = np.array(supply_history, dtype=np.float64)
-    mean_val = float(np.mean(arr))
-    std_val = float(np.std(arr, ddof=0))  # population std
-
-    if std_val == 0:
-        z_score = 0.0
-    else:
-        z_score = float((current_supply - mean_val) / std_val)
-
-    # ---- Classify anomaly ----
-    abs_z = abs(z_score)
-    if abs_z >= 3.0:
-        anomaly_level = "critical"
-        interpretation = "Extreme supply spike — CRITICAL anomaly"
-    elif abs_z >= 2.0:
-        anomaly_level = "significant"
-        interpretation = "Supply significantly above normal — HIGH anomaly"
-    elif abs_z >= 1.0:
-        anomaly_level = "elevated"
-        interpretation = "Supply above average, worth monitoring"
-    else:
-        anomaly_level = "normal"
-        interpretation = "Supply within normal variation"
-
-    return {
-        "mean_30d": round(mean_val, 2),
-        "std_30d": round(std_val, 2),
-        "z_score": round(z_score, 2),
-        "anomaly_level": anomaly_level,
-        "interpretation": interpretation,
-        "data_points": data_points,
-        "sufficient_data": True,
-    }
+    days = len(past_days)
+    result = {"z_score": None, "anomaly_level": "unknown", "days": days, "days_needed": DAYS_NEEDED,
+              "average_kg": round(float(np.mean(past_days)), 2) if days else None}
+    if days < DAYS_NEEDED:
+        return {**result, "interpretation": f"Needs {DAYS_NEEDED} earlier days of supply. There are {days} so far."}
+    spread = float(np.std(past_days))
+    if spread < 1e-6:
+        return {**result, "interpretation": "Every earlier day had the same supply, so there is no usual variation to compare with."}
+    z = (current_supply - float(np.mean(past_days))) / spread
+    level = next((name for limit, name in Z_LEVELS if abs(z) < limit), "critical")
+    side = "above" if z > 0 else "below"
+    text = "Supply is within its normal variation." if level == "normal" else \
+        f"Supply is {'slightly' if level == 'elevated' else 'clearly' if level == 'significant' else 'far'} {side} normal."
+    return {**result, "z_score": round(z, 2), "anomaly_level": level, "interpretation": text}
 
 
 # ---------------------------------------------------------------------------

@@ -1,651 +1,442 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { getCrops, getFullDemandAnalysis, getRegions, initiateShipment } from '../services/api';
-import {
-  LineChart, Line, XAxis, YAxis, CartesianGrid,
-  Tooltip, ResponsiveContainer, ReferenceLine, Area, AreaChart
-} from 'recharts';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import toast from 'react-hot-toast';
+import { createShipment, getErrorMessage, getFullDemandAnalysis, getMyStock } from '../services/api';
+import { CropOptions, RegionOptions, kg, pricePerKg, rupees, useMarketLists } from '../components/Market';
 import './DemandAnalysis.css';
 
-/* ─── Constants ──────────────────────────────────────── */
 const TRUCKS = [
-  { value: 'small',  label: '🚛 Small — ₹25/km' },
-  { value: 'medium', label: '🚚 Medium — ₹35/km' },
-  { value: 'large',  label: '🚜 Large — ₹50/km' },
+  { value: 'small', label: 'Small: ₹25/km, up to 3 tonnes' },
+  { value: 'medium', label: 'Medium: ₹35/km, up to 10 tonnes' },
+  { value: 'large', label: 'Large: ₹50/km, up to 25 tonnes' },
 ];
 
-/* ─── Helpers ────────────────────────────────────────── */
-function urgencyClass(label) {
-  if (!label) return '';
-  const l = label.toLowerCase();
-  if (l === 'watch') return 'da-urgency-watch';
-  if (l === 'high') return 'da-urgency-high';
-  if (l === 'critical') return 'da-urgency-critical';
-  return 'da-urgency-emergency';
+const FACTORS = {
+  demand_gap: 'Demand gap', reliability: 'Broker reliability', price_advantage: 'Price', transport: 'Transport',
+  storage: 'Storage', weather: 'Weather', saturation: 'Free market space',
+};
+
+const TRENDS = { unknown: 'not enough data yet' };
+
+const scoreColor = (score) => (score >= 65 ? '#22c55e' : score >= 40 ? '#f59e0b' : '#f87171');
+
+const signedRupees = (value) => `${value < 0 ? '−' : '+'}${rupees(Math.abs(value))}`;
+
+function ScoreBar({ score }) {
+  return (
+    <div className="da-score-bar-wrap">
+      <div className="da-score-bar-bg">
+        <div className="da-score-bar-fill" style={{ width: `${score}%`, background: scoreColor(score) }} />
+      </div>
+      <span className="da-score-num">{score}</span>
+    </div>
+  );
 }
 
-function urgencyTagClass(label) {
-  if (!label) return '';
-  return label.toLowerCase();
+function Fact({ label, children, note }) {
+  return (
+    <div className="da-fact">
+      <span className="da-fact-label">{label}</span>
+      <strong>{children}</strong>
+      {note && <small>{note}</small>}
+    </div>
+  );
 }
 
-function scoreColor(score) {
-  if (score >= 75) return '#22c55e';
-  if (score >= 55) return '#52b788';
-  if (score >= 40) return '#f59e0b';
-  return '#ef4444';
+function Destination({ place, rank, canShip, onShip }) {
+  const { money, price, weather } = place;
+  return (
+    <article className="da-dest">
+      <div className="da-dest-head">
+        <span className="da-dest-rank">{rank}</span>
+        <div className="da-dest-name">
+          <h4>{place.region}</h4>
+          <span>{place.state} · {Math.round(place.distance_km)} km straight-line</span>
+          {money.profit <= 0 && <strong className="da-loss">Not profitable at today's prices</strong>}
+        </div>
+        <div className="da-dest-score">
+          <strong style={{ color: scoreColor(place.score) }}>{place.score}<small>/100</small></strong>
+          <span className="da-stars" aria-label={`${place.stars} of 5 stars`}>
+            {'★'.repeat(place.stars)}{'☆'.repeat(5 - place.stars)}
+          </span>
+        </div>
+      </div>
+
+      <div className="da-facts">
+        <Fact label="Send up to">{kg(place.quantity_kg)}</Fact>
+        <Fact label="Price there" note={price.source}>{pricePerKg(price.price_per_kg)}</Fact>
+        <Fact label="Profit against selling at home" note={`after ${rupees(money.transport)} for transport`}>
+          <span className={money.profit > 0 ? 'da-good' : 'da-bad'}>{signedRupees(money.profit)}</span>
+        </Fact>
+        <Fact label="ROI" note="profit for each ₹1 of transport">
+          <span className={money.roi > 0 ? 'da-good' : 'da-bad'}>{money.roi}</span>
+        </Fact>
+        {money.profit_after_purchase != null && (
+          <Fact label="Profit on what you paid" note="after transport">
+            <span className={money.profit_after_purchase > 0 ? 'da-good' : 'da-bad'}>
+              {signedRupees(money.profit_after_purchase)}
+            </span>
+          </Fact>
+        )}
+        <Fact label="Saturation" note={place.has_listings ? 'from ALIP listings' : 'no listings there yet'}>
+          <span className={`da-status ${place.saturation.toLowerCase()}`}>{place.saturation}</span>
+        </Fact>
+        <Fact label="Weather risk" note={weather.timing}>
+          <span className={`da-status ${weather.level.toLowerCase()}`}>{weather.level}</span>
+        </Fact>
+      </div>
+
+      <details className="da-why">
+        <summary>Why this score?</summary>
+        {place.factors.map((factor) => (
+          <div key={factor.name} className="da-factor">
+            <span>{FACTORS[factor.name]} <small>{Math.round(factor.weight * 100)}%</small></span>
+            <ScoreBar score={Math.round(factor.score)} />
+            <p>{factor.reason}</p>
+          </div>
+        ))}
+      </details>
+
+      <button type="button" className="da-ship-btn" disabled={!canShip} onClick={onShip}>🚚 Send a shipment here</button>
+    </article>
+  );
 }
 
-function statusClass(level) {
-  if (!level) return 'low';
-  return level.toLowerCase();
-}
-
-function roiClass(roi) {
-  if (roi >= 1.5) return 'good';
-  if (roi >= 1) return 'ok';
-  return 'bad';
-}
-
-/* ─── Main Component ─────────────────────────────────── */
-export default function DemandAnalysis() {
+function ShipmentDialog({ place, stock, result, onClose }) {
   const navigate = useNavigate();
-
-  /* Choices, loaded from the backend */
-  const [regions, setRegions] = useState([]);
-  const [crops, setCrops]     = useState([]);
+  const most = Math.min(stock.remaining_kg, place.room_kg);
+  const [form, setForm] = useState({
+    quantity_kg: String(Math.min(most, place.quantity_kg)),
+    receiver_id: place.brokers[0]?.id || '',
+    price_per_kg: String(place.price.price_per_kg),
+    truck_type: result.truck_type,
+    notes: '',
+  });
+  const [sending, setSending] = useState(false);
+  const change = (name) => (event) => {
+    const { value } = event.target;
+    setForm((current) => ({ ...current, [name]: value }));
+  };
 
   useEffect(() => {
-    Promise.all([getRegions(), getCrops()])
-      .then(([regionRes, cropRes]) => {
-        setRegions([...regionRes.data.regions].sort());
-        setCrops(cropRes.data.crops);
-      })
-      .catch(() => toast.error('Could not load regions and crops'));
-  }, []);
+    const close = (event) => event.key === 'Escape' && onClose();
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [onClose]);
 
-  /* Form state */
-  const [region, setRegion]       = useState('');
-  const [crop, setCrop]           = useState('');
-  const [supplyKg, setSupplyKg]   = useState('');
-  const [truckType, setTruckType] = useState('medium');
-
-  /* Result state */
-  const [data, setData]       = useState(null);
-  const [loading, setLoading] = useState(false);
-
-  /* Modal */
-  const [shipModal, setShipModal]       = useState(null);
-  const [shipping, setShipping]         = useState(false);
-
-  /* ─── Fetch ──────────────────────────────────────── */
-  const handleAnalyze = async () => {
-    if (!region || !crop || !supplyKg) {
-      toast.error('Fill in region, crop, and supply quantity');
-      return;
-    }
-    setLoading(true);
-    setData(null);
+  const submit = async (event) => {
+    event.preventDefault();
+    setSending(true);
     try {
-      const res = await getFullDemandAnalysis(region, crop, supplyKg, {
-        truck_type: truckType,
-        top_n: 5
+      await createShipment({
+        ...form, listing_id: stock.listing_id, destination_region: place.region,
+        price_per_kg: form.receiver_id ? form.price_per_kg : '',
       });
-      setData(res.data);
-      toast.success('Analysis complete!');
-    } catch (err) {
-      const msg = err?.response?.data?.detail || 'Analysis failed';
-      toast.error(typeof msg === 'string' ? msg : 'Analysis failed');
+      toast.success('Shipment created');
+      navigate('/shipments');
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'The shipment could not be created'));
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className="da-modal-overlay" onClick={() => !sending && onClose()}>
+      <form className="da-modal" role="dialog" aria-modal="true" aria-label="New shipment"
+        onClick={(event) => event.stopPropagation()} onSubmit={submit}>
+        <h3>🚚 {result.crop_label}: {result.region} → {place.region}</h3>
+        <div className="da-input-group">
+          <label htmlFor="ship-quantity">Quantity in kg (you have {kg(stock.remaining_kg)})</label>
+          <input id="ship-quantity" type="number" min="1" max={stock.remaining_kg} step="any" required autoFocus
+            value={form.quantity_kg} onChange={change('quantity_kg')} />
+          {Number(form.quantity_kg) > place.room_kg && (
+            <small className="da-bad">This is more than {place.region} can take ({kg(place.room_kg)}).</small>
+          )}
+        </div>
+        <div className="da-input-group">
+          <label htmlFor="ship-receiver">Receiving broker</label>
+          <select id="ship-receiver" value={form.receiver_id} onChange={change('receiver_id')}>
+            {place.brokers.map((broker) => (
+              <option key={broker.id} value={broker.id}>
+                {broker.name} (reliability {Math.round(broker.reliability)}{broker.is_new ? ', new' : ''})
+              </option>
+            ))}
+            <option value="">None, I have my own buyer</option>
+          </select>
+          <small>
+            {form.receiver_id ? 'This broker has to accept before you can send the truck.'
+              : place.brokers.length ? 'You confirm the arrival yourself.' : `No other broker is registered in ${place.region}.`}
+          </small>
+        </div>
+        {form.receiver_id && (
+          <div className="da-input-group">
+            <label htmlFor="ship-price">Price you ask per kg (₹)</label>
+            <input id="ship-price" type="number" min="0" step="any" value={form.price_per_kg} onChange={change('price_per_kg')} />
+          </div>
+        )}
+        <div className="da-input-group">
+          <label htmlFor="ship-truck">Truck</label>
+          <select id="ship-truck" value={form.truck_type} onChange={change('truck_type')}>
+            {TRUCKS.map((truck) => <option key={truck.value} value={truck.value}>{truck.label}</option>)}
+          </select>
+        </div>
+        <div className="da-input-group">
+          <label htmlFor="ship-notes">Note</label>
+          <input id="ship-notes" maxLength={300} value={form.notes} onChange={change('notes')} placeholder="Optional" />
+        </div>
+        <div className="da-modal-actions">
+          <button type="button" className="da-modal-cancel" onClick={onClose} disabled={sending}>Close</button>
+          <button className="da-modal-confirm" disabled={sending}>{sending ? 'Creating...' : 'Create shipment'}</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function Results({ result, stock, onShip }) {
+  const { source, urgency, price_trajectory: path, seasonal_context: season, allocation, excluded } = result;
+  const near = excluded.filter((place) => !place.too_far);
+  const far = excluded.length - near.length;
+  const { need } = source;
+  const chart = path.day_prices.map((price, number) => ({ day: number ? `Day ${number}` : 'Today', price }));
+  return (
+    <>
+      <div className={`da-panel da-summary ${source.oversupplied ? 'da-summary-warn' : ''}`}>
+        <strong>{source.oversupplied ? '⚠️ Oversupply' : '✅ No oversupply'}</strong>
+        <p>{result.message}</p>
+      </div>
+
+      <div className="da-metrics">
+        <div className="da-metric-card">
+          <div className="da-metric-label">Supply against need</div>
+          <div className="da-metric-value">{source.oversupply_ratio}×</div>
+          <div className="da-metric-sub">
+            {kg(source.supply_kg)} on offer: yours {kg(source.quantity_kg)}, other listings {kg(source.other_listings_kg)}
+          </div>
+          <div className="da-metric-sub">Expected need: {kg(source.threshold_kg)} a day</div>
+        </div>
+        <div className="da-metric-card">
+          <div className="da-metric-label">Urgency</div>
+          <div className="da-metric-value">{urgency.score}/10</div>
+          <span className={`da-urgency-tag ${urgency.label.toLowerCase()}`}>{urgency.label}</span>
+          <div className="da-metric-sub">{urgency.reasoning}</div>
+        </div>
+        <div className="da-metric-card">
+          <div className="da-metric-label">Unusual supply (Z-score)</div>
+          <div className="da-metric-value">{source.z.z_score == null ? '–' : source.z.z_score.toFixed(1)}</div>
+          <div className="da-metric-sub">{source.z.interpretation}</div>
+          <div className="da-metric-sub">Trend: {TRENDS[source.trend] || source.trend.replace('_', ' ')}</div>
+        </div>
+        <div className="da-metric-card">
+          <div className="da-metric-label">Price at home</div>
+          <div className="da-metric-value">{pricePerKg(result.source_price.price_per_kg)}</div>
+          <div className="da-metric-sub">{result.source_price.source}</div>
+        </div>
+      </div>
+
+      <details className="da-panel da-why da-need">
+        <summary>How is the expected need calculated? ({need.quality === 'rough' ? 'rough estimate' : 'estimate'})</summary>
+        <p>
+          About {need.population.toLocaleString('en-IN')} people, each using about {need.kg_per_person_month.toFixed(2)} kg
+          a month, need roughly {kg(need.daily_need_kg)} a day. ALIP assumes that {Math.round(need.alip_share * 100)}% of
+          this is bought here: {kg(source.threshold_kg)}. This is an estimate, not a measurement.
+        </p>
+        {need.sources.map((text) => <p key={text}>Source: {text}</p>)}
+      </details>
+
+      <section>
+        <h2 className="da-section">Where to send it</h2>
+        {!stock && result.destinations.length > 0 && (
+          <p className="da-hint">To create a shipment, choose a crop you have bought at the top of the page.</p>
+        )}
+        {result.destinations.length === 0 && <div className="da-panel">No region within 500 km is suitable right now.</div>}
+        <div className="da-dests">
+          {result.destinations.map((place, index) => (
+            <Destination key={place.region} place={place} rank={index + 1} canShip={Boolean(stock)} onShip={() => onShip(place)} />
+          ))}
+        </div>
+        {excluded.length > 0 && (
+          <div className="da-excluded">
+            <strong>Left out</strong>
+            <ul>
+              {near.map((place) => <li key={place.region}>{place.region}: {place.reason}</li>)}
+              {far > 0 && <li>{far} regions that are more than 500 km away</li>}
+            </ul>
+          </div>
+        )}
+      </section>
+
+      {allocation.plan.length > 0 && (
+        <div className="da-panel da-plan">
+          <h3>Suggested plan</h3>
+          <ul>
+            {allocation.plan.map((row) => (
+              <li key={row.region}>{kg(row.quantity_kg)} to {row.region}: {signedRupees(row.profit)} against selling at home today</li>
+            ))}
+            {allocation.not_placed_kg > 0 && <li>{kg(allocation.not_placed_kg)} has no profitable place among these regions</li>}
+          </ul>
+          <p>
+            Compared with waiting {allocation.wait_days} days and selling at the projected price at home, this plan
+            is worth {signedRupees(allocation.gain_over_waiting)}.
+          </p>
+        </div>
+      )}
+
+      <div className="da-panels">
+        <div className="da-panel">
+          <div className="da-panel-head"><h3>Price projection at home, ₹ per kg</h3></div>
+          <div className="da-chart-wrap">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={chart} margin={{ left: -16, right: 28, top: 8 }}>
+                <CartesianGrid vertical={false} stroke="rgba(255,255,255,0.08)" />
+                <XAxis dataKey="day" tick={{ fill: '#94a3b8', fontSize: 12 }} />
+                <YAxis tick={{ fill: '#94a3b8', fontSize: 12 }} />
+                <Tooltip formatter={(value) => [`₹${value}`, 'Projected price']}
+                  contentStyle={{ background: '#0f172a', border: '1px solid rgba(255,255,255,0.2)', color: '#e2e8f0' }} />
+                <Area type="monotone" dataKey="price" stroke="#60a5fa" strokeWidth={2} fill="#60a5fa" fillOpacity={0.12} />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="da-trajectory-rec">{path.recommendation}</div>
+          <p className="da-hint">A projection from a rule with assumed price effects, not a forecast.</p>
+        </div>
+        <div className="da-panel">
+          <div className="da-panel-head"><h3>Season: {season.month_name}</h3></div>
+          <p className="da-seasonal-text">{season.reasoning}</p>
+          <div className="da-seasonal-rec">{season.recommendation}</div>
+          <p className="da-hint">{season.note}</p>
+        </div>
+      </div>
+    </>
+  );
+}
+
+const EMPTY = { listing: '', region: '', crop: '', quantity: '', bought: '', truck: 'medium' };
+
+export default function DemandAnalysis() {
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const lists = useMarketLists();
+  const [stock, setStock] = useState([]);
+  const [form, setForm] = useState(EMPTY);
+  const [analysis, setAnalysis] = useState(null);   // { result, stock }
+  const [loading, setLoading] = useState(false);
+  const [target, setTarget] = useState(null);
+
+  const choose = (item) => setForm((current) => (item ? {
+    ...current, listing: item.listing_id, region: item.region, crop: item.crop,
+    quantity: String(item.remaining_kg), bought: item.price_per_kg ? String(item.price_per_kg) : '',
+  } : { ...EMPTY, truck: current.truck }));
+
+  const wanted = params.get('listing');
+  useEffect(() => {
+    let active = true;
+    getMyStock()
+      .then(({ data }) => {
+        if (!active) return;
+        setStock(data.stock);
+        const item = data.stock.find((entry) => entry.listing_id === wanted);
+        if (item) choose(item);
+      })
+      .catch((error) => active && toast.error(getErrorMessage(error, 'Could not load the crops you have bought')));
+    return () => { active = false; };
+  }, [wanted]);
+
+  const change = (name) => (event) => {
+    const { value } = event.target;
+    setForm((current) => ({ ...current, [name]: value }));
+  };
+
+  const analyze = async (event) => {
+    event.preventDefault();
+    setLoading(true);
+    setAnalysis(null);
+    try {
+      const { data } = await getFullDemandAnalysis(form.region, form.crop, form.quantity, {
+        truck_type: form.truck, ...(form.bought && { bought_at: form.bought }),
+      });
+      setAnalysis({ result: data, stock: stock.find((item) => item.listing_id === form.listing) || null });
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'The analysis did not work. Please try again.'));
     }
     setLoading(false);
   };
 
-  /* ─── Ship ───────────────────────────────────────── */
-  const handleShip = async () => {
-    if (!shipModal) return;
-    setShipping(true);
-    try {
-      const payload = {
-        source_region: data.region,
-        destination_region: shipModal.region,
-        crop: data.crop,
-        quantity_kg: shipModal.quantity_to_send,
-        truck_type: truckType,
-        expected_delivery_days: 2
-      };
-      await initiateShipment(payload);
-      toast.success(`Shipment to ${shipModal.region} initiated!`);
-      setShipModal(null);
-    } catch (err) {
-      toast.error('Failed to initiate shipment');
-    }
-    setShipping(false);
-  };
+  const crops = lists.crops.filter((crop) => crop !== 'sugarcane');  // sold to mills, not on ALIP
+  const fixed = Boolean(form.listing);
 
-  /* ─── Chart Data ─────────────────────────────────── */
-  const chartData = data?.price_trajectory?.day_prices?.map((p, i) => ({
-    day: `Day ${i}`,
-    price: p,
-    loss: data.price_trajectory.day_losses_per_100kg[i]
-  })) || [];
-
-  /* ═══════════════ RENDER ════════════════ */
   return (
     <div className="da-page">
-      {/* ─── Header ─────────────────────────── */}
       <div className="da-header">
-        <button className="da-back" onClick={() => navigate('/broker')}>← Back</button>
-        <h1>📊 Market Intelligence Dashboard</h1>
-        <span className="da-badge">AI Powered</span>
+        <button type="button" className="da-back" onClick={() => navigate('/broker')}>← Back</button>
+        <h1>📊 Demand Analysis</h1>
+        <button type="button" className="da-back da-header-right" onClick={() => navigate('/shipments')}>🚚 My shipments</button>
       </div>
 
       <div className="da-body">
-        {/* ─── Input Card ───────────────────── */}
-        <div className="da-input-card">
-          <h2>Run Demand Analysis</h2>
+        <form className="da-input-card" onSubmit={analyze}>
+          <h2>Find the best market for a crop</h2>
           <div className="da-input-row">
-            <div className="da-input-group">
-              <label>Region</label>
-              <select value={region} onChange={e => setRegion(e.target.value)}>
-                <option value="">Select region...</option>
-                {regions.map(r => <option key={r} value={r}>{r}</option>)}
-              </select>
-            </div>
-            <div className="da-input-group">
-              <label>Crop</label>
-              <select value={crop} onChange={e => setCrop(e.target.value)}>
-                <option value="">Select crop...</option>
-                {crops.map(c => (
-                  <option key={c} value={c}>
-                    {c.charAt(0).toUpperCase() + c.slice(1)}
+            <div className="da-input-group da-wide">
+              <label htmlFor="da-stock">Crop</label>
+              <select id="da-stock" value={form.listing}
+                onChange={(event) => choose(stock.find((item) => item.listing_id === event.target.value))}>
+                <option value="">Enter the details myself (no shipment)</option>
+                {stock.map((item) => (
+                  <option key={item.listing_id} value={item.listing_id}>
+                    Bought: {kg(item.remaining_kg)} of {item.crop_label} in {item.region}, from {item.farmer_name}
                   </option>
                 ))}
               </select>
             </div>
+          </div>
+          <div className="da-input-row">
             <div className="da-input-group">
-              <label>Supply (kg)</label>
-              <input
-                type="number" placeholder="e.g. 1500"
-                value={supplyKg}
-                onChange={e => setSupplyKg(e.target.value)}
-                onKeyDown={e => e.key === 'Enter' && handleAnalyze()}
-              />
-            </div>
-            <div className="da-input-group">
-              <label>Truck Type</label>
-              <select value={truckType} onChange={e => setTruckType(e.target.value)}>
-                {TRUCKS.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+              <label htmlFor="da-region">Region</label>
+              <select id="da-region" required disabled={fixed} value={form.region} onChange={change('region')}>
+                <option value="">Select region</option><RegionOptions states={lists.states} />
               </select>
             </div>
-            <button
-              className="da-analyze-btn"
-              onClick={handleAnalyze}
-              disabled={loading}
-            >
-              {loading ? '⏳ Analyzing...' : '🔍 Analyze'}
-            </button>
+            <div className="da-input-group">
+              <label htmlFor="da-crop">Crop type</label>
+              <select id="da-crop" required disabled={fixed} value={form.crop} onChange={change('crop')}>
+                <option value="">Select crop</option><CropOptions crops={crops} labels={lists.labels} />
+              </select>
+            </div>
+            <div className="da-input-group">
+              <label htmlFor="da-quantity">Your quantity (kg)</label>
+              <input id="da-quantity" type="number" min="1" max="500000" step="any" required
+                value={form.quantity} onChange={change('quantity')} placeholder="For example 5000" />
+            </div>
+            <div className="da-input-group">
+              <label htmlFor="da-bought">Price you paid (₹/kg)</label>
+              <input id="da-bought" type="number" min="0" step="any" value={form.bought} onChange={change('bought')} placeholder="Optional" />
+            </div>
+            <div className="da-input-group">
+              <label htmlFor="da-truck">Truck</label>
+              <select id="da-truck" value={form.truck} onChange={change('truck')}>
+                {TRUCKS.map((truck) => <option key={truck.value} value={truck.value}>{truck.label}</option>)}
+              </select>
+            </div>
+            <button className="da-analyze-btn" disabled={loading}>{loading ? 'Analyzing...' : '🔍 Analyze'}</button>
           </div>
-        </div>
+        </form>
 
-        {/* ─── Loading ──────────────────────── */}
         {loading && (
-          <div className="da-loading">
-            <div className="da-spinner" />
-            <span className="da-loading-text">
-              Running 7-factor intelligence analysis...
-            </span>
-          </div>
+          <div className="da-loading"><div className="da-spinner" /><span className="da-loading-text">Comparing markets...</span></div>
         )}
-
-        {/* ─── Empty ────────────────────────── */}
-        {!loading && !data && (
+        {!loading && !analysis && (
           <div className="da-empty">
-            <div className="da-empty-icon">📊</div>
-            <h3>No Analysis Yet</h3>
-            <p>Select a region, crop, and supply quantity to run the intelligence engine.</p>
+            <h3>No analysis yet</h3>
+            <p>Choose a crop you have bought, or enter a region, crop and quantity.</p>
           </div>
         )}
-
-        {/* ─── Results ──────────────────────── */}
-        {!loading && data && data.success && (
-          <>
-            {/* ── Healthy Market Banner ────── */}
-            {data.message && (
-              <div className="da-panel" style={{
-                marginBottom: 28,
-                borderColor: 'rgba(34,197,94,0.25)',
-                background: 'rgba(34,197,94,0.06)'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                  <span style={{ fontSize: 36 }}>✅</span>
-                  <div>
-                    <h3 style={{ margin: '0 0 4px', color: '#22c55e', fontSize: 18 }}>
-                      Market is Healthy
-                    </h3>
-                    <p style={{ margin: 0, color: '#94a3b8', fontSize: 13, lineHeight: 1.5 }}>
-                      {data.urgency?.reasoning || data.message}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* ── Metric Cards ─────────────── */}
-            <div className="da-metrics">
-              {/* Urgency */}
-              <div className="da-metric-card">
-                <div className="da-metric-label">Urgency Score</div>
-                <div className={`da-metric-value ${urgencyClass(data.urgency?.label)}`}>
-                  {data.urgency?.score || 0}/10
-                </div>
-                <div className="da-metric-sub">
-                  Act within {data.urgency?.act_within_days || '—'} days
-                </div>
-                <span className={`da-urgency-tag ${urgencyTagClass(data.urgency?.label)}`}>
-                  {data.urgency?.label || 'UNKNOWN'}
-                </span>
-              </div>
-
-              {/* Oversupply Ratio */}
-              <div className="da-metric-card">
-                <div className="da-metric-label">Oversupply Ratio</div>
-                <div className="da-metric-value" style={{
-                  color: (data.current_state?.oversupply_ratio || 0) > 1.5
-                    ? '#ef4444' : (data.current_state?.oversupply_ratio || 0) > 1
-                    ? '#f59e0b' : '#22c55e'
-                }}>
-                  {data.current_state?.oversupply_ratio || '—'}x
-                </div>
-                <div className="da-metric-sub">
-                  Supply: {data.current_state?.current_supply_kg?.toLocaleString() || '—'} kg
-                </div>
-                <div className="da-metric-sub">
-                  Threshold: {data.current_state?.dynamic_threshold_kg?.toLocaleString() || '—'} kg
-                </div>
-              </div>
-
-              {/* Z-Score */}
-              <div className="da-metric-card">
-                <div className="da-metric-label">Z-Score Anomaly</div>
-                <div className="da-metric-value" style={{
-                  color: (data.current_state?.anomaly_level === 'critical')
-                    ? '#ef4444' : (data.current_state?.anomaly_level === 'significant')
-                    ? '#f59e0b' : '#22c55e'
-                }}>
-                  {typeof data.current_state?.z_score === 'number'
-                    ? data.current_state.z_score.toFixed(1) : '—'}
-                </div>
-                <div className="da-metric-sub">
-                  Level: {data.current_state?.anomaly_level || 'unknown'}
-                </div>
-                <div className="da-metric-sub">
-                  Trend: {data.current_state?.supply_trend || '—'}
-                </div>
-              </div>
-
-              {/* Price Day-7 Loss */}
-              <div className="da-metric-card">
-                <div className="da-metric-label">7-Day Price Loss</div>
-                <div className="da-metric-value" style={{ color: '#ef4444' }}>
-                  ₹{data.price_trajectory?.total_projected_loss_7d_per_100kg?.toFixed(0) || '0'}
-                </div>
-                <div className="da-metric-sub">per 100 kg if no action</div>
-                <div className="da-metric-sub">
-                  Break-even day: {data.price_trajectory?.break_even_day ?? 'N/A'}
-                </div>
-              </div>
-            </div>
-
-            {/* ── Two-Panel Row ─────────────── */}
-            <div className="da-panels">
-              {/* Price Trajectory Chart */}
-              <div className="da-panel">
-                <div className="da-panel-head">
-                  <div className="da-icon" style={{ background: 'rgba(239,68,68,0.12)' }}>📉</div>
-                  <h3>Price Trajectory (7 Days)</h3>
-                </div>
-                <div className="da-chart-wrap">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={chartData}>
-                      <defs>
-                        <linearGradient id="priceGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#ef4444" stopOpacity={0.2}/>
-                          <stop offset="95%" stopColor="#ef4444" stopOpacity={0}/>
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-                      <XAxis dataKey="day" tick={{ fill: '#64748b', fontSize: 11 }} />
-                      <YAxis tick={{ fill: '#64748b', fontSize: 11 }} />
-                      <Tooltip
-                        contentStyle={{
-                          background: '#0f172a', border: '1px solid rgba(255,255,255,0.1)',
-                          borderRadius: 8, color: '#e2e8f0', fontSize: 12
-                        }}
-                        formatter={(value, name) => [
-                          `₹${value}`,
-                          name === 'price' ? 'Price/kg' : 'Loss/100kg'
-                        ]}
-                      />
-                      {data.price_trajectory?.break_even_day != null && (
-                        <ReferenceLine
-                          x={`Day ${data.price_trajectory.break_even_day}`}
-                          stroke="#f59e0b" strokeDasharray="5 5"
-                          label={{ value: 'Break-even', fill: '#f59e0b', fontSize: 10 }}
-                        />
-                      )}
-                      <Area
-                        type="monotone" dataKey="price"
-                        stroke="#ef4444" strokeWidth={2}
-                        fill="url(#priceGrad)"
-                        dot={{ r: 3, fill: '#ef4444' }}
-                      />
-                    </AreaChart>
-                  </ResponsiveContainer>
-                </div>
-                {data.price_trajectory?.recommendation && (
-                  <div className="da-trajectory-rec">
-                    💡 {data.price_trajectory.recommendation}
-                  </div>
-                )}
-              </div>
-
-              {/* Seasonal Context */}
-              <div className="da-panel">
-                <div className="da-panel-head">
-                  <div className="da-icon" style={{ background: 'rgba(59,130,246,0.12)' }}>🌾</div>
-                  <h3>Seasonal Context</h3>
-                </div>
-                {data.seasonal_context ? (
-                  <>
-                    <span className={`da-seasonal-badge ${
-                      data.seasonal_context.is_peak_month ? 'peak' : 'off-peak'
-                    }`}>
-                      {data.seasonal_context.is_peak_month
-                        ? `📅 Peak Month — ${data.seasonal_context.season} season`
-                        : `${data.seasonal_context.month_name} — ${data.seasonal_context.season} season`
-                      }
-                    </span>
-                    <p className="da-seasonal-text">
-                      {data.seasonal_context.reasoning}
-                    </p>
-                    {data.seasonal_context.self_correction_likely && (
-                      <div className="da-seasonal-rec" style={{
-                        background: 'rgba(34,197,94,0.08)',
-                        borderColor: 'rgba(34,197,94,0.15)',
-                        color: '#22c55e'
-                      }}>
-                        ✅ Self-correction likely — {data.seasonal_context.self_correction_note}
-                      </div>
-                    )}
-                    {!data.seasonal_context.self_correction_likely && data.seasonal_context.has_pattern && (
-                      <div className="da-seasonal-rec" style={{
-                        background: 'rgba(245,158,11,0.08)',
-                        borderColor: 'rgba(245,158,11,0.15)',
-                        color: '#f59e0b'
-                      }}>
-                        ⚠️ Self-correction unlikely — active redistribution needed
-                      </div>
-                    )}
-                    <div className="da-seasonal-rec" style={{ marginTop: 8 }}>
-                      📋 {data.seasonal_context.recommendation}
-                    </div>
-                  </>
-                ) : (
-                  <p className="da-seasonal-text">No seasonal data available.</p>
-                )}
-              </div>
-            </div>
-
-            {/* ── Destination Ranking ──────── */}
-            <div className="da-panel full" style={{ marginBottom: 28 }}>
-              <div className="da-panel-head">
-                <div className="da-icon" style={{ background: 'rgba(82,183,136,0.12)' }}>🎯</div>
-                <h3>
-                  Top Destinations — Weighted Ranking
-                  {data.destinations?.length > 0 && (
-                    <span style={{ fontWeight: 400, color: '#64748b', fontSize: 12, marginLeft: 8 }}>
-                      ({data.destinations.length} results)
-                    </span>
-                  )}
-                </h3>
-              </div>
-              {data.destinations?.length > 0 ? (
-                <div style={{ overflowX: 'auto' }}>
-                  <table className="da-dest-table">
-                    <thead>
-                      <tr>
-                        <th>#</th>
-                        <th>Market</th>
-                        <th>Distance</th>
-                        <th>Score</th>
-                        <th>Send Qty</th>
-                        <th>Transport</th>
-                        <th>ROI</th>
-                        <th>Saturation</th>
-                        <th>Weather</th>
-                        <th>Timing</th>
-                        <th>Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {data.destinations.map((dest, i) => (
-                        <tr key={i}>
-                          <td style={{ fontWeight: 700, color: '#52b788' }}>
-                            {i + 1}
-                          </td>
-                          <td>
-                            <div style={{ fontWeight: 600 }}>{dest.region}</div>
-                            <div style={{ fontSize: 10, color: '#64748b' }}>{dest.state}</div>
-                          </td>
-                          <td>{Math.round(dest.distance_km)} km</td>
-                          <td>
-                            <div className="da-score-bar-wrap">
-                              <div className="da-score-bar-bg">
-                                <div
-                                  className="da-score-bar-fill"
-                                  style={{
-                                    width: `${dest.composite_score}%`,
-                                    background: scoreColor(dest.composite_score)
-                                  }}
-                                />
-                              </div>
-                              <span className="da-score-num" style={{ color: scoreColor(dest.composite_score) }}>
-                                {dest.composite_score}
-                              </span>
-                            </div>
-                            <div className="da-stars">
-                              {'★'.repeat(dest.star_rating)}{'☆'.repeat(5 - dest.star_rating)}
-                            </div>
-                          </td>
-                          <td style={{ fontWeight: 600 }}>
-                            {dest.quantity_to_send?.toLocaleString()} kg
-                          </td>
-                          <td>
-                            <div>₹{dest.transport_cost_per_100kg}/100kg</div>
-                            <div style={{ fontSize: 10, color: '#64748b' }}>
-                              Total: ₹{dest.transport_total?.toLocaleString()}
-                            </div>
-                          </td>
-                          <td>
-                            <span className={`da-roi ${roiClass(dest.roi)}`}>
-                              {dest.roi}x
-                            </span>
-                          </td>
-                          <td>
-                            <span className={`da-status ${statusClass(dest.saturation)}`}>
-                              {dest.saturation}
-                            </span>
-                          </td>
-                          <td>
-                            <span className={`da-status ${statusClass(dest.weather_risk)}`}>
-                              {dest.weather_risk}
-                            </span>
-                          </td>
-                          <td style={{ fontSize: 11, maxWidth: 140 }}>
-                            {dest.timing}
-                          </td>
-                          <td>
-                            <button
-                              className="da-ship-btn"
-                              onClick={() => setShipModal(dest)}
-                            >
-                              🚛 Ship
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <div className="da-empty" style={{ padding: '30px 0' }}>
-                  <p>No suitable destinations found within range.</p>
-                </div>
-              )}
-
-              {/* Excluded destinations */}
-              {data.excluded_destinations?.length > 0 && (
-                <div style={{ marginTop: 16 }}>
-                  <div style={{ fontSize: 11, color: '#64748b', marginBottom: 6, fontWeight: 600 }}>
-                    EXCLUDED DESTINATIONS
-                  </div>
-                  {data.excluded_destinations.map((ex, i) => (
-                    <div key={i} style={{
-                      display: 'inline-block', padding: '4px 10px',
-                      background: 'rgba(239,68,68,0.06)',
-                      border: '1px solid rgba(239,68,68,0.1)',
-                      borderRadius: 6, fontSize: 11, color: '#ef4444',
-                      marginRight: 8, marginBottom: 6
-                    }}>
-                      ✕ {ex.region} — {ex.reason}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* ── Allocation Summary ──────── */}
-            {data.allocation_summary && (
-              <div className="da-panel full">
-                <div className="da-panel-head">
-                  <div className="da-icon" style={{ background: 'rgba(82,183,136,0.12)' }}>📦</div>
-                  <h3>Allocation Summary</h3>
-                </div>
-                <div className="da-alloc">
-                  <div className="da-alloc-item">
-                    <div className="da-alloc-val" style={{ color: '#ef4444' }}>
-                      {data.allocation_summary.total_excess_kg?.toLocaleString()} kg
-                    </div>
-                    <div className="da-alloc-label">Total Excess</div>
-                  </div>
-                  <div className="da-alloc-item">
-                    <div className="da-alloc-val">
-                      {data.allocation_summary.recommended_send_kg?.toLocaleString()} kg
-                    </div>
-                    <div className="da-alloc-label">Recommended Send</div>
-                  </div>
-                  <div className="da-alloc-item">
-                    <div className="da-alloc-val" style={{ color: '#60a5fa' }}>
-                      {data.allocation_summary.keep_local_kg?.toLocaleString()} kg
-                    </div>
-                    <div className="da-alloc-label">Keep Local</div>
-                  </div>
-                  <div className="da-alloc-item">
-                    <div className="da-alloc-val">
-                      ₹{data.allocation_summary.net_savings_vs_holding?.toLocaleString()}
-                    </div>
-                    <div className="da-alloc-label">Net Savings vs Holding</div>
-                  </div>
-                </div>
-
-                {/* Urgency reasoning */}
-                {data.urgency?.reasoning && (
-                  <div style={{
-                    marginTop: 16, padding: '10px 14px',
-                    background: 'rgba(82,183,136,0.06)',
-                    border: '1px solid rgba(82,183,136,0.1)',
-                    borderRadius: 8, fontSize: 12, color: '#94a3b8',
-                    lineHeight: 1.6
-                  }}>
-                    🤖 <strong style={{ color: '#52b788' }}>AI Reasoning:</strong>{' '}
-                    {data.urgency.reasoning}
-                  </div>
-                )}
-              </div>
-            )}
-          </>
-        )}
-
-        {/* ─── Error state ─────────────────── */}
-        {!loading && data && !data.success && (
-          <div className="da-empty">
-            <div className="da-empty-icon">❌</div>
-            <h3>Analysis Failed</h3>
-            <p>{data.error || 'Unknown error occurred'}</p>
-          </div>
-        )}
+        {!loading && analysis && <Results {...analysis} onShip={setTarget} />}
       </div>
 
-      {/* ─── Ship Confirmation Modal ─────── */}
-      {shipModal && (
-        <div className="da-modal-overlay" onClick={() => !shipping && setShipModal(null)}>
-          <div className="da-modal" onClick={e => e.stopPropagation()}>
-            <h3>🚛 Confirm Shipment</h3>
-            <div className="da-modal-row">
-              <span className="label">From</span>
-              <span className="value">{data?.region}</span>
-            </div>
-            <div className="da-modal-row">
-              <span className="label">To</span>
-              <span className="value">{shipModal.region} ({shipModal.state})</span>
-            </div>
-            <div className="da-modal-row">
-              <span className="label">Crop</span>
-              <span className="value">{data?.crop}</span>
-            </div>
-            <div className="da-modal-row">
-              <span className="label">Quantity</span>
-              <span className="value">{shipModal.quantity_to_send?.toLocaleString()} kg</span>
-            </div>
-            <div className="da-modal-row">
-              <span className="label">Distance</span>
-              <span className="value">{Math.round(shipModal.distance_km)} km</span>
-            </div>
-            <div className="da-modal-row">
-              <span className="label">Transport Cost</span>
-              <span className="value">₹{shipModal.transport_total?.toLocaleString()}</span>
-            </div>
-            <div className="da-modal-row">
-              <span className="label">ROI</span>
-              <span className="value" style={{
-                color: shipModal.roi >= 1.5 ? '#22c55e' : shipModal.roi >= 1 ? '#f59e0b' : '#ef4444'
-              }}>
-                {shipModal.roi}x
-              </span>
-            </div>
-            <div className="da-modal-row" style={{ borderBottom: 'none' }}>
-              <span className="label">Timing</span>
-              <span className="value">{shipModal.timing}</span>
-            </div>
-            <div className="da-modal-actions">
-              <button
-                className="da-modal-cancel"
-                onClick={() => setShipModal(null)}
-                disabled={shipping}
-              >
-                Cancel
-              </button>
-              <button
-                className="da-modal-confirm"
-                onClick={handleShip}
-                disabled={shipping}
-              >
-                {shipping ? '⏳ Sending...' : '✅ Confirm & Ship'}
-              </button>
-            </div>
-          </div>
-        </div>
+      {target && (
+        <ShipmentDialog place={target} stock={analysis.stock} result={analysis.result} onClose={() => setTarget(null)} />
       )}
     </div>
   );

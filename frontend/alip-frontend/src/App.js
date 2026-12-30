@@ -11,6 +11,7 @@ import WeatherAdvisory from './pages/WeatherAdvisory';
 import CropRecommendation from './pages/CropRecommendation';
 import BrokerDashboard from './pages/BrokerDashboard';
 import DemandAnalysis from './pages/DemandAnalysis';
+import MyShipments from './pages/MyShipments';
 import CropListing from './pages/CropListing';
 import MyListings from './pages/MyListings';
 import RegionalSupply from './pages/RegionalSupply';
@@ -72,6 +73,9 @@ function App() {
           } />
           <Route path="/demand" element={
             <ProtectedRoute role="broker"><DemandAnalysis /></ProtectedRoute>
+          } />
+          <Route path="/shipments" element={
+            <ProtectedRoute role="broker"><MyShipments /></ProtectedRoute>
           } />
           <Route path="/supply" element={
             <ProtectedRoute role="broker"><RegionalSupply /></ProtectedRoute>

@@ -85,11 +85,11 @@ def _perishability_description(tier: int) -> str:
 def _z_score_description(z: float) -> str:
     """Describe how unusual the z-score is in plain English."""
     abs_z = abs(z)
-    if abs_z >= 3.0:
-        return "extreme spike"
-    if abs_z >= 2.0:
-        return "unusual spike"
-    if abs_z >= 1.0:
+    if abs_z >= 3.5:
+        return "extreme"
+    if abs_z >= 2.5:
+        return "unusual"
+    if abs_z >= 1.5:
         return "moderate deviation"
     return "within normal range"
 
@@ -105,7 +105,7 @@ def _trend_description(trend: str) -> str:
 
 def compute_urgency(
     oversupply_ratio: float,
-    z_score: float,
+    z_score: float | None,
     supply_trend: str,
     crop: str,
     days_since_detected: int = 0,
@@ -119,7 +119,7 @@ def compute_urgency(
         A value of ``2.04`` means supply is 204 % of the threshold.
     z_score:
         Statistical z-score of today's supply relative to historical data,
-        as returned by ``supply_history_service.compute_zscore``.
+        as returned by ``supply_history_service.compute_zscore``. None adds nothing.
     supply_trend:
         Directional momentum label – one of ``"rapidly_increasing"``,
         ``"increasing"``, ``"stable"``, ``"decreasing"``, or
@@ -157,7 +157,7 @@ def compute_urgency(
     """
     # -- Component calculations ---------------------------------------------
     base: float = min(9.0, oversupply_ratio * 3.0)
-    z_boost: float = min(2.0, z_score * 0.5)
+    z_boost: float = min(2.0, (z_score or 0) * 0.5)
 
     tier: int = PERISHABILITY_TIERS.get(crop.lower(), DEFAULT_TIER)
     tier_multiplier: float = _TIER_MULTIPLIER.get(tier, 1.0)
@@ -170,24 +170,28 @@ def compute_urgency(
     raw_score: float = (base + z_boost + trend_boost + time_boost) * tier_multiplier
     final_score: int = max(1, min(10, round(raw_score)))
 
+    if oversupply_ratio <= 1:
+        final_score = min(final_score, 3)  # without an oversupply there is nothing urgent
+
     # -- Label & action window ----------------------------------------------
     label, color = _score_to_label(final_score)
     act_within_days: int = _ACT_WITHIN_DAYS[label]
 
     # -- Reasoning string ---------------------------------------------------
     perish_desc = _perishability_description(tier)
-    z_desc = _z_score_description(z_score)
     trend_desc = _trend_description(supply_trend)
 
     parts: list[str] = [
         f"{crop.capitalize()} ({perish_desc})",
-        f"with Z-score {z_score:.1f} ({z_desc})",
+        f"at {oversupply_ratio:.1f} times the daily need",
     ]
-    if supply_trend != "stable":
+    if z_score is not None:
+        parts.append(f"+ Z-score {z_score:.1f} ({_z_score_description(z_score)})")
+    if supply_trend not in ("stable", "unknown"):
         parts.append(f"+ {trend_desc} trend")
     if days_since_detected > 0:
         day_word = "day" if days_since_detected == 1 else "days"
-        parts.append(f"+ {days_since_detected} {day_word} since detection")
+        parts.append(f"+ {days_since_detected} {day_word} above the need")
 
     reasoning = (
         f"{' '.join(parts)} = {label} urgency. "

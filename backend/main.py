@@ -11,11 +11,14 @@ from routes.weather import router as weather_router
 from routes.crop import router as crop_router
 from routes.market import router as market_router
 from routes.notifications import router as notifications_router
-from routes.region_routes import router as region_router    
+from routes.region_routes import router as region_router
+from routes.shipments import router as shipments_router
 from config.database import ping_database
 from config.settings import settings
 from middleware.auth_middleware import get_current_user, require_farmer
-from services import listing_store, notification_store, schedule, supply_history_service, user_store
+from services import (
+    listing_store, notification_store, schedule, shipment_store, supply_history_service, user_store,
+)
 from pymongo.errors import PyMongoError
 
 logger = logging.getLogger("uvicorn.error")
@@ -24,9 +27,9 @@ logger = logging.getLogger("uvicorn.error")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     if settings.uses_local_storage:
-        logger.warning("STORAGE_MODE=local: shipments, ratings and disease scans are not saved. The rest is in local files")
+        logger.warning("STORAGE_MODE=local: disease scans are not saved. The rest is in local files")
     else:
-        for store in (user_store, listing_store, supply_history_service, notification_store):
+        for store in (user_store, listing_store, supply_history_service, notification_store, shipment_store):
             try:
                 await store.create_indexes()
             except PyMongoError as error:
@@ -76,6 +79,7 @@ app.include_router(disease_router, dependencies=farmers_only)
 app.include_router(weather_router, dependencies=farmers_only)
 app.include_router(crop_router, dependencies=farmers_only)
 app.include_router(market_router, dependencies=logged_in)
+app.include_router(shipments_router, dependencies=logged_in)
 app.include_router(notifications_router, dependencies=logged_in)
 app.include_router(region_router, prefix="/market", tags=["regions"], dependencies=logged_in)
 

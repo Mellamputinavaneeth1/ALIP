@@ -55,6 +55,12 @@ async def farmer_locations() -> list[str]:
                      if user["role"] == "farmer" and user.get("location")})
 
 
+async def brokers() -> list[dict]:
+    with _lock:
+        return [{key: value for key, value in user.items() if key != "password"}
+                for user in _load_users() if user["role"] == "broker" and user.get("location")]
+
+
 async def update_user(user_id: str, fields: dict) -> dict | None:
     with _lock:
         users = _load_users()

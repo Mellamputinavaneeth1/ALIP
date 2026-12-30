@@ -1,380 +1,149 @@
 """
-Weather Risk Service for ALIP Backend.
+How risky the weather is for a truck, at the source, the midpoint and the destination.
 
-Assesses weather-related transport risk for agricultural commodity routes
-using OpenWeatherMap 5-day/3-hour forecast data. Factors in crop
-perishability to adjust scores and provides natural-language timing
-recommendations (e.g. "Send TODAY — rain arrives tomorrow").
+Rain, wind and temperature each give a score from 0 to 100. The worst one counts,
+because one flooded place stops the truck even if the rest is dry. The limits are
+in config/weather_limits.py.
 """
 
-from datetime import datetime
-from typing import Dict, List, Optional
+import asyncio
+import datetime
 
-from data.crops import PERISHABILITY_TIERS
+from config.weather_limits import TRANSPORT_HEAT_C, TRANSPORT_RAIN_MM, TRANSPORT_WIND_KMH
+from data.crops import DEFAULT_TIER, PERISHABILITY_TIERS
 from services import weather_client
 
-
-# ═══════════════════════════════════════════════════════════════════════════
-# 1.  Route midpoint
-# ═══════════════════════════════════════════════════════════════════════════
-
-def compute_route_midpoint(
-    lat1: float,
-    lng1: float,
-    lat2: float,
-    lng2: float,
-) -> tuple:
-    """Return the geographic midpoint between two coordinates.
-
-    Uses a simple arithmetic average — accurate enough for short-to-medium
-    domestic routes where great-circle distortion is negligible.
-
-    Args:
-        lat1: Source latitude.
-        lng1: Source longitude.
-        lat2: Destination latitude.
-        lng2: Destination longitude.
-
-    Returns:
-        Tuple of (mid_lat, mid_lng).
-    """
-    mid_lat = (lat1 + lat2) / 2
-    mid_lng = (lng1 + lng2) / 2
-    return (mid_lat, mid_lng)
+DAY = datetime.timedelta(hours=24)
+MAX_WAIT_DAYS = {1: 2, 2: 4, 3: 4}   # project choice, by perishability tier. The forecast covers 5 days
+UNKNOWN_SCORE = 50
+GOOD = ("LOW", "MEDIUM")
+WHAT = {"rain": "{:.0f} mm of rain", "wind": "wind of {:.0f} km/h", "heat": "{:.0f} °C"}
 
 
-# ═══════════════════════════════════════════════════════════════════════════
-# 2.  Fetch OWM 5-day / 3-hour forecast
-# ═══════════════════════════════════════════════════════════════════════════
-
-async def fetch_forecast(lat: float, lng: float) -> list:
-    """Fetch the 5-day / 3-hour weather forecast from OpenWeatherMap.
-
-    Each returned entry is a dict with keys:
-        dt          – datetime of the forecast slot
-        temp        – temperature in °C
-        rain_mm     – precipitation in mm for the 3-hour window
-        description – short weather description (e.g. "light rain")
-        wind_speed  – wind speed in m/s
-
-    Args:
-        lat: Latitude of the location.
-        lng: Longitude of the location.
-
-    Returns:
-        List of forecast entry dicts.  Empty list on any API / network error.
-    """
+async def fetch_forecast(lat: float, lng: float) -> list[dict]:
+    """The next 5 days in steps of 3 hours. Empty if the weather is not available."""
     try:
         reading = await weather_client.forecast(lat, lng)
     except weather_client.WeatherError:
         return []
-
     return [
         {
-            "dt": datetime.utcfromtimestamp(item["dt"]),
-            "temp": item["main"]["temp"],
-            "rain_mm": item.get("rain", {}).get("3h", 0.0),
-            "description": (item.get("weather") or [{}])[0].get("description", "unknown"),
-            "wind_speed": item["wind"]["speed"],
+            "dt": datetime.datetime.fromtimestamp(step["dt"], datetime.timezone.utc),
+            "temp": step["main"]["temp"],
+            "rain_mm": step.get("rain", {}).get("3h", 0.0),
+            "wind_kmh": step["wind"]["speed"] * 3.6,
         }
-        for item in reading.data["list"]
+        for step in reading.data["list"]
     ]
 
 
-# ═══════════════════════════════════════════════════════════════════════════
-# 3.  Assess rain risk from forecast entries
-# ═══════════════════════════════════════════════════════════════════════════
+# ── Scores ────────────────────────────────────────────────────────────────────
 
-def _classify_daily_rain(rain_mm: float) -> Dict:
-    """Classify a single day's cumulative rainfall into a risk level + score.
+def _score(value: float, limits: tuple[float, float, float]) -> float:
+    """100 at zero, 80 at the first limit, 55 at the second, 25 at the third, then down to 0."""
+    points = [(0, 100), (limits[0], 80), (limits[1], 55), (limits[2], 25), (limits[2] * 2, 0)]
+    for (low, high_score), (high, low_score) in zip(points, points[1:]):
+        if value < high:
+            return high_score - (max(value, low) - low) / (high - low) * (high_score - low_score)
+    return 0
 
-    Thresholds (mm over 24 h):
-        < 5   → LOW       (score 90–100)
-        5–15  → MEDIUM    (score 60–80)
-        15–30 → HIGH      (score 30–55)
-        > 30  → CRITICAL  (score 0–25)
 
-    Args:
-        rain_mm: Total rainfall for the day in millimetres.
+def _heat_score(temp: float) -> float:
+    comfortable, *limits = TRANSPORT_HEAT_C
+    return _score(max(0, temp - comfortable), tuple(limit - comfortable for limit in limits))
 
-    Returns:
-        Dict with 'level' (str) and 'score' (int).
-    """
-    if rain_mm < 5:
-        # Linear interpolation: 0mm → 100, 5mm → 90
-        score = int(100 - (rain_mm / 5) * 10)
-        return {"level": "LOW", "score": max(score, 90)}
-    elif rain_mm < 15:
-        # 5mm → 80, 15mm → 60
-        score = int(80 - ((rain_mm - 5) / 10) * 20)
-        return {"level": "MEDIUM", "score": max(score, 60)}
-    elif rain_mm < 30:
-        # 15mm → 55, 30mm → 30
-        score = int(55 - ((rain_mm - 15) / 15) * 25)
-        return {"level": "HIGH", "score": max(score, 30)}
+
+def level_of(score: float) -> str:
+    # A value exactly at a limit already belongs to the worse level
+    return "LOW" if score > 80 else "MEDIUM" if score > 55 else "HIGH" if score > 25 else "CRITICAL"
+
+
+def _day_risks(forecast: list[dict]) -> list[dict]:
+    """The worst risk in each 24 hours, starting now."""
+    if not forecast:
+        return []
+    start, days = forecast[0]["dt"], []
+    for number in range(5):
+        steps = [step for step in forecast if number * DAY <= step["dt"] - start < (number + 1) * DAY]
+        if not steps:
+            break
+        values = {
+            "rain": sum(step["rain_mm"] for step in steps),
+            "wind": max(step["wind_kmh"] for step in steps),
+            "heat": max(step["temp"] for step in steps),
+        }
+        scores = {
+            "rain": _score(values["rain"], TRANSPORT_RAIN_MM),
+            "wind": _score(values["wind"], TRANSPORT_WIND_KMH),
+            "heat": _heat_score(values["heat"]),
+        }
+        worst = min(scores, key=scores.get)
+        days.append({"score": scores[worst], "cause": WHAT[worst].format(values[worst])})
+    return days
+
+
+# ── A whole route ─────────────────────────────────────────────────────────────
+
+def _unknown() -> dict:
+    return {"score": UNKNOWN_SCORE, "level": "UNKNOWN", "send_day": 0, "timing": "Weather not known. Check it before sending.",
+            "reason": "There is no weather forecast, so the neutral score of 50 is used."}
+
+
+def _timing(days: list[dict], tier: int) -> tuple[int, str]:
+    if days[0]["level"] in GOOD:
+        later = next((day for day in days[1:3] if day["level"] not in GOOD), None)
+        return 0, "Send today, the weather gets worse after that." if later else "Good to send today."
+    for number, day in enumerate(days[1:MAX_WAIT_DAYS[tier] + 1], start=1):
+        if day["level"] in GOOD:
+            return number, f"Wait {number} {'day' if number == 1 else 'days'} for better weather."
+    if tier == 1:
+        return 0, "No good weather soon, and this crop cannot wait. Look for a closer market."
+    return 0, "No good weather in the forecast. Protect the load or wait."
+
+
+def route_risk(places: dict[str, list[dict]], crop: str) -> dict:
+    """`places` is {name: forecast} for the source, the midpoint and the destination."""
+    by_place = {name: _day_risks(forecast) for name, forecast in places.items()}
+    if not all(by_place.values()):
+        return _unknown()  # a missing place could be the dangerous one
+    tier = PERISHABILITY_TIERS.get(crop, DEFAULT_TIER)
+    days = []
+    for number in range(min(len(risks) for risks in by_place.values())):
+        place = min(by_place, key=lambda name: by_place[name][number]["score"])
+        risk = by_place[place][number]
+        days.append({**risk, "place": place, "level": level_of(risk["score"])})
+    today = days[0]
+    # Crops that spoil quickly suffer more from the same weather
+    factor = 1.0
+    if tier == 1 and today["level"] in ("HIGH", "CRITICAL"):
+        factor = 0.5
+    elif tier == 2 and today["level"] == "HIGH":
+        factor = 0.7
+    send_day, timing = _timing(days, tier)
+    if today["level"] == "LOW":
+        reason = "No risk from rain, wind or heat in the next 24 hours."
     else:
-        # 30mm → 25, 60mm+ → 0
-        score = int(25 - ((rain_mm - 30) / 30) * 25)
-        return {"level": "CRITICAL", "score": max(score, 0)}
+        reason = f"Worst in the next 24 hours: {today['cause']} {today['place']}."
+    if factor < 1:
+        reason += f" The score is multiplied by {factor}, because this crop spoils easily."
+    return {"score": round(today["score"] * factor), "level": today["level"],
+            "send_day": send_day, "timing": timing, "reason": reason}
 
 
-def assess_rain_risk(forecast_entries: list, days: int = 3) -> dict:
-    """Aggregate forecast entries into a daily rain-risk breakdown.
+async def assess_routes(source: dict, destinations: dict[str, dict], crop: str) -> dict[str, dict]:
+    """The risk for each destination. All places are asked at the same time, each one once."""
+    def position(place: dict) -> tuple[float, float]:
+        return round(place["lat"], 2), round(place["lng"], 2)
 
-    Groups the 3-hour entries by calendar day, sums rainfall per day,
-    classifies each day, and computes an overall average score.
-
-    Args:
-        forecast_entries: List of forecast dicts from ``fetch_forecast``.
-        days: Number of days to consider (default 3).
-
-    Returns:
-        Dict containing:
-            overall_score    – int 0-100
-            overall_level    – LOW | MEDIUM | HIGH | CRITICAL
-            daily_breakdown  – list of per-day dicts
-    """
-    if not forecast_entries:
-        return {
-            "overall_score": 50,
-            "overall_level": "MEDIUM",
-            "daily_breakdown": [],
-        }
-
-    # --- Group by calendar date ---
-    daily_rain: Dict[str, float] = {}
-    for entry in forecast_entries:
-        day_str = entry["dt"].strftime("%Y-%m-%d")
-        daily_rain.setdefault(day_str, 0.0)
-        daily_rain[day_str] += entry.get("rain_mm", 0.0)
-
-    # Keep only the first N days
-    sorted_days = sorted(daily_rain.keys())[:days]
-
-    daily_breakdown: List[Dict] = []
-    total_score = 0
-
-    for day_str in sorted_days:
-        rain_mm = round(daily_rain[day_str], 2)
-        classification = _classify_daily_rain(rain_mm)
-        daily_breakdown.append({
-            "day": day_str,
-            "rain_mm": rain_mm,
-            "level": classification["level"],
-            "score": classification["score"],
-        })
-        total_score += classification["score"]
-
-    overall_score = int(total_score / len(daily_breakdown)) if daily_breakdown else 50
-
-    # Derive overall level from overall score
-    if overall_score >= 80:
-        overall_level = "LOW"
-    elif overall_score >= 55:
-        overall_level = "MEDIUM"
-    elif overall_score >= 25:
-        overall_level = "HIGH"
-    else:
-        overall_level = "CRITICAL"
-
+    start = position(source)
+    routes = {}
+    for name, place in destinations.items():
+        end = position(place)
+        middle = round((start[0] + end[0]) / 2, 2), round((start[1] + end[1]) / 2, 2)
+        routes[name] = {"at the source": start, "halfway": middle, "at the destination": end}
+    wanted = list(dict.fromkeys(point for route in routes.values() for point in route.values()))
+    forecasts = dict(zip(wanted, await asyncio.gather(*(fetch_forecast(*point) for point in wanted))))
     return {
-        "overall_score": overall_score,
-        "overall_level": overall_level,
-        "daily_breakdown": daily_breakdown,
-    }
-
-
-# ═══════════════════════════════════════════════════════════════════════════
-# 4.  Full weather-risk assessment for a route + crop
-# ═══════════════════════════════════════════════════════════════════════════
-
-def _determine_optimal_timing(
-    daily_breakdown: List[Dict],
-    crop_tier: int,
-) -> Dict:
-    """Determine the best send-day and produce a human-readable recommendation.
-
-    Decision matrix:
-        • Today CLEAR, tomorrow RAIN  → send today
-        • Today RAIN                   → find first clear day
-        • Tier-1 crop & rain > 2 days  → cannot wait
-        • Otherwise                    → send within normal urgency window
-
-    Args:
-        daily_breakdown: List of per-day rain-risk dicts (must be date-sorted).
-        crop_tier: Perishability tier of the crop (1, 2, or 3).
-
-    Returns:
-        Dict with 'optimal_timing' (str) and 'send_day_recommendation' (int).
-    """
-    if not daily_breakdown:
-        return {
-            "optimal_timing": "Send within urgency window",
-            "send_day_recommendation": 0,
-        }
-
-    today = daily_breakdown[0] if len(daily_breakdown) > 0 else None
-    tomorrow = daily_breakdown[1] if len(daily_breakdown) > 1 else None
-
-    today_clear = today and today["level"] in ("LOW", "MEDIUM")
-    today_rain = today and today["level"] in ("HIGH", "CRITICAL")
-    tomorrow_rain = tomorrow and tomorrow["level"] in ("HIGH", "CRITICAL")
-
-    # --- Today clear, rain coming tomorrow → send NOW ---
-    if today_clear and tomorrow_rain:
-        return {
-            "optimal_timing": "Send TODAY — rain arrives tomorrow",
-            "send_day_recommendation": 0,
-        }
-
-    # --- Today is rainy → find first clear day ---
-    if today_rain:
-        first_clear_day: Optional[int] = None
-        for idx, day_info in enumerate(daily_breakdown):
-            if day_info["level"] in ("LOW", "MEDIUM"):
-                first_clear_day = idx
-                break
-
-        # Tier-1 crop cannot wait more than 2 days
-        if crop_tier == 1:
-            if first_clear_day is None or first_clear_day > 2:
-                return {
-                    "optimal_timing": (
-                        "Cannot wait — send in rain or find closer market"
-                    ),
-                    "send_day_recommendation": 0,
-                }
-            return {
-                "optimal_timing": (
-                    f"Wait {first_clear_day} day(s) — weather clears"
-                ),
-                "send_day_recommendation": first_clear_day,
-            }
-
-        if first_clear_day is not None:
-            return {
-                "optimal_timing": (
-                    f"Wait {first_clear_day} day(s) — weather clears"
-                ),
-                "send_day_recommendation": first_clear_day,
-            }
-
-        # No clear day in forecast window
-        return {
-            "optimal_timing": "Persistent rain expected — plan for protection",
-            "send_day_recommendation": 0,
-        }
-
-    # --- Default: conditions are acceptable ---
-    return {
-        "optimal_timing": "Send within urgency window",
-        "send_day_recommendation": 0,
-    }
-
-
-async def assess_weather_risk(
-    source_lat: float,
-    source_lng: float,
-    dest_lat: float,
-    dest_lng: float,
-    crop: str = "rice",
-) -> dict:
-    """Perform a full weather-risk assessment for a crop transport route.
-
-    Steps:
-        1. Compute the geographic midpoint of the route.
-        2. Fetch weather forecasts for the midpoint AND the destination.
-        3. Assess rain risk for both locations.
-        4. Apply perishability adjustments to the score.
-        5. Determine optimal send-day timing.
-
-    Perishability adjustments:
-        • Tier 1 (highly perishable): score × 0.5  if HIGH/CRITICAL rain
-        • Tier 2 (moderate):          score × 0.7  if HIGH rain
-        • Tier 3 (storable):          no adjustment
-
-    Args:
-        source_lat: Source location latitude.
-        source_lng: Source location longitude.
-        dest_lat:   Destination location latitude.
-        dest_lng:   Destination location longitude.
-        crop:       Crop name (lowercased key into PERISHABILITY_TIERS).
-
-    Returns:
-        Dict with weather_score, weather_level, route_risk,
-        destination_risk, optimal_timing, send_day_recommendation,
-        crop_tier, and perishability_adjustment flag.
-    """
-    crop_key = crop.lower().strip()
-    crop_tier: int = PERISHABILITY_TIERS.get(crop_key, 3)
-
-    # 1. Route midpoint
-    mid_lat, mid_lng = compute_route_midpoint(
-        source_lat, source_lng, dest_lat, dest_lng,
-    )
-
-    # 2. Fetch forecasts (midpoint + destination) concurrently
-    try:
-        midpoint_forecast = await fetch_forecast(mid_lat, mid_lng)
-        dest_forecast = await fetch_forecast(dest_lat, dest_lng)
-    except Exception as exc:
-        print(f"[weather_risk] Error fetching forecasts: {exc}")
-        midpoint_forecast = []
-        dest_forecast = []
-
-    # 3. Assess rain risk for each location
-    route_risk = assess_rain_risk(midpoint_forecast, days=3)
-    destination_risk = assess_rain_risk(dest_forecast, days=3)
-
-    # 4. Combined score = average of midpoint & destination
-    combined_score = int(
-        (route_risk["overall_score"] + destination_risk["overall_score"]) / 2
-    )
-    perishability_adjustment = False
-
-    # 5. Apply perishability adjustment
-    worst_level = (
-        route_risk["overall_level"]
-        if route_risk["overall_score"] <= destination_risk["overall_score"]
-        else destination_risk["overall_level"]
-    )
-
-    if crop_tier == 1 and worst_level in ("HIGH", "CRITICAL"):
-        combined_score = int(combined_score * 0.5)
-        perishability_adjustment = True
-    elif crop_tier == 2 and worst_level == "HIGH":
-        combined_score = int(combined_score * 0.7)
-        perishability_adjustment = True
-    # Tier 3 — no adjustment
-
-    # Clamp to [0, 100]
-    combined_score = max(0, min(100, combined_score))
-
-    # 6. Derive final weather level
-    if combined_score >= 80:
-        weather_level = "LOW"
-    elif combined_score >= 55:
-        weather_level = "MEDIUM"
-    elif combined_score >= 25:
-        weather_level = "HIGH"
-    else:
-        weather_level = "CRITICAL"
-
-    # 7. Determine optimal timing (use destination breakdown as primary)
-    primary_breakdown = (
-        destination_risk["daily_breakdown"]
-        if destination_risk["daily_breakdown"]
-        else route_risk["daily_breakdown"]
-    )
-    timing = _determine_optimal_timing(primary_breakdown, crop_tier)
-
-    return {
-        "weather_score": combined_score,
-        "weather_level": weather_level,
-        "route_risk": route_risk,
-        "destination_risk": destination_risk,
-        "optimal_timing": timing["optimal_timing"],
-        "send_day_recommendation": timing["send_day_recommendation"],
-        "crop_tier": crop_tier,
-        "perishability_adjustment": perishability_adjustment,
+        name: route_risk({label: forecasts[point] for label, point in route.items()}, crop)
+        for name, route in routes.items()
     }

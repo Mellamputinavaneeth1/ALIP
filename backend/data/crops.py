@@ -57,9 +57,10 @@ SEASON_MONTHS = {
     9: "kharif", 10: "kharif", 11: "rabi", 12: "rabi",
 }
 
+# Rates per truck are from the document. The capacities are project choices.
 TRANSPORT_RATES = {
-    "small":  {"label": "Small (< 3 tonnes)",  "rate_per_km": 25.0},
-    "medium": {"label": "Medium (3-10 tonnes)", "rate_per_km": 35.0},
-    "large":  {"label": "Large (> 10 tonnes)",  "rate_per_km": 50.0},
+    "small":  {"label": "Small (< 3 tonnes)",  "rate_per_km": 25.0, "capacity_kg": 3_000},
+    "medium": {"label": "Medium (3-10 tonnes)", "rate_per_km": 35.0, "capacity_kg": 10_000},
+    "large":  {"label": "Large (> 10 tonnes)",  "rate_per_km": 50.0, "capacity_kg": 25_000},
 }
 DEFAULT_TRUCK_TYPE = "medium"

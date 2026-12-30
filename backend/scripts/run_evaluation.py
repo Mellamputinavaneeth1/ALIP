@@ -14,10 +14,7 @@ from ml.evaluation.crop_model_evaluation import (
     evaluate_baseline_comparison,
     evaluate_shap_analysis
 )
-from services.demand_ml_service import (
-    evaluate_demand_model,
-    evaluate_demand_baselines
-)
+from ml import demand_training
 from services.ablation_study_service import run_full_ablation_study
 
 def make_serializable(obj):
@@ -87,18 +84,10 @@ def run_evaluations():
     print("Running Demand Threshold Module...")
     try:
         print(" - demand model evaluation")
-        report["demand_threshold"]["model_evaluation"] = evaluate_demand_model()
+        report["demand_threshold"]["model_evaluation"] = demand_training.evaluate()
     except Exception as e:
         print(f"Error in demand model evaluation: {e}")
         report["demand_threshold"]["model_evaluation_error"] = str(e)
-        traceback.print_exc()
-
-    try:
-        print(" - demand baselines")
-        report["demand_threshold"]["baselines"] = evaluate_demand_baselines()
-    except Exception as e:
-        print(f"Error in demand baselines: {e}")
-        report["demand_threshold"]["baselines_error"] = str(e)
         traceback.print_exc()
 
     # 3. Ablation Study
@@ -122,7 +111,7 @@ def run_evaluations():
             "1. COMPARATIVE ANALYSIS",
             "-----------------------",
             "Crop Recommendation Models: RF vs SVM vs LR vs KNN",
-            "Demand Models: GBR vs LinReg vs DT vs SVR",
+            "Demand Models: GBR vs the same value for every region vs LinReg",
             "See JSON report for detailed metrics (accuracy, precision, recall, f1, rmse, mae, r2).",
             "",
             "2. STATISTICAL SIGNIFICANCE",

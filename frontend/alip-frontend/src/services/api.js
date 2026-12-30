@@ -118,9 +118,6 @@ export const getRegionalSupply = (region) =>
 export const getCropSupply = (crop) =>
   api.get(`/market/supply/crop/${encodeURIComponent(crop)}`);
 
-export const getDemandAnalysis = (region) =>
-  api.get(`/market/demand/${region}`);
-
 export const getMarketSummary = () =>
   api.get('/market/summary');
 
@@ -130,42 +127,26 @@ export const getRegions = () =>
 export const getCrops = () =>
   api.get('/market/crops/all');
 
-// ─── Enhanced Demand Analysis APIs ─────────────────────────
-export const getFullDemandAnalysis = (region, crop, supplyKg, params = {}) =>
-  api.get(`/market/demand/analysis/${region}/${crop}/${supplyKg}`, { params });
+// ─── Demand analysis and shipment APIs (brokers) ───────────
+export const getFullDemandAnalysis = (region, crop, quantityKg, params = {}) =>
+  api.get(`/market/demand/analysis/${encodeURIComponent(region)}/${encodeURIComponent(crop)}/${quantityKg}`, { params });
 
-export const getDynamicThreshold = (region, crop) =>
-  api.get(`/market/demand/threshold/${region}/${crop}`);
+// Crops bought from farmers that can still be sent
+export const getMyStock = () =>
+  api.get('/market/shipments/stock');
 
-export const getSupplyTrend = (region, crop, supplyHistory) =>
-  api.post(`/market/demand/trend/${region}/${crop}`, supplyHistory);
+export const getMyShipments = () =>
+  api.get('/market/shipments');
 
-export const getPriceImpact = (region, crop, supplyKg) =>
-  api.get(`/market/demand/price-impact/${region}/${crop}/${supplyKg}`);
+export const createShipment = (data) =>
+  api.post('/market/shipments', data);
 
-export const getTransportCost = (region1, region2, quantityKg, truckType = 'medium') =>
-  api.get(`/market/demand/transport-cost/${region1}/${region2}/${quantityKg}`, {
-    params: { truck_type: truckType }
-  });
+// action: accept, send, deliver or cancel
+export const changeShipment = (id, action) =>
+  api.post(`/market/shipments/${encodeURIComponent(id)}/${action}`);
 
-// ─── Shipment APIs ─────────────────────────────────────────
-export const initiateShipment = (data) =>
-  api.post('/market/demand/initiate-shipment', data);
-
-export const updateShipmentStatus = (shipmentId, newStatus) =>
-  api.patch(`/market/demand/shipment/${shipmentId}/status/${newStatus}`);
-
-export const getMyShipments = (status = null, limit = 20) =>
-  api.get('/market/demand/shipments/mine', {
-    params: { status, limit }
-  });
-
-// ─── Broker Trust APIs ─────────────────────────────────────
-export const getBrokerReliability = (brokerId) =>
-  api.get(`/market/demand/broker-reliability/${brokerId}`);
-
-export const rateBroker = (data) =>
-  api.post('/market/demand/rate-broker', data);
+export const rateShipment = (id, data) =>
+  api.post(`/market/shipments/${encodeURIComponent(id)}/rating`, data);
 
 // ─── Profile APIs ──────────────────────────────────────────
 export const getMyProfile = () =>
