@@ -33,7 +33,6 @@ lightgbm==4.7.0
 shap==0.51.0
 # Windows Smart App Control blocked pyarrow 27.0.0; 21.0.0 loads normally.
 pyarrow==21.0.0
-shapely==2.2.0
 pillow==11.3.0
 torch==2.5.1+cpu
 torchvision==0.20.1+cpu

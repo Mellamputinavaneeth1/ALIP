@@ -130,7 +130,7 @@ def test_candidate_ranking_sorted_descending():
         'preceding_monsoon_rainfall':None,'soil_ph':6.8,'soil_oc':4.5,
         'soil_clay':30.0,'soil_cec':18.0,'lagged_irrigated_share':0.3,'season_kharif':1
     }
-    results = score_candidate_crops(features, 'MH001', 'kharif')
+    results = score_candidate_crops(features)
     assert len(results) > 0
     scores = [r['score'] for r in results]
     assert scores == sorted(scores, reverse=True)
@@ -142,7 +142,7 @@ def test_probability_output_range():
         'preceding_monsoon_rainfall':None,'soil_ph':6.8,'soil_oc':4.5,
         'soil_clay':30.0,'soil_cec':18.0,'lagged_irrigated_share':0.3,'season_kharif':1
     }
-    results = score_candidate_crops(features, 'MH001', 'kharif')
+    results = score_candidate_crops(features)
     for r in results:
         assert 0.0 <= r['score'] <= 1.0
 
@@ -196,7 +196,7 @@ def test_provenance_explicit_resolutions():
     clim_res = prov.get('climate', {}).get('resolution') if isinstance(prov.get('climate'), dict) else prov.get('climate_resolution')
     soil_res = prov.get('soil', {}).get('resolution') if isinstance(prov.get('soil'), dict) else prov.get('soil_resolution')
     irr_res = prov.get('irrigation', {}).get('resolution') if isinstance(prov.get('irrigation'), dict) else prov.get('irrigation_resolution')
-    assert clim_res == 'district_centroid'
+    assert clim_res == 'shared_in_state'
     assert soil_res in ['district', 'state_fallback']
     assert irr_res in ['district', 'state_level']
 

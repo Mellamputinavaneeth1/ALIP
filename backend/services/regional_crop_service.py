@@ -1,70 +1,57 @@
 """
-ALIP — Regional Crop Service
-Orchestrates the full regional recommendation pipeline:
-  district resolver → feature lookup → scoring → guardrails → ranking → explanation
+Regional crop ranking: an extra beside the main Random Forest recommendation.
+
+    score = alpha * model probability + (1 - alpha) * district history
+
+District history is the share of recorded years in which the crop covered at
+least 10% of the district's farmland that season. With alpha = 0.2 the history
+decides most of the ranking, so this shows what is usually grown in a
+district. It does not predict yield or profit.
 """
 
-import os
-import sys
+import functools
+import json
 import logging
-import json as json_module
+import os
 
-logger = logging.getLogger("alip.regional")
+import pandas as pd
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+from services.district_service import resolve_district, suggest_districts
+from services.explanation_service import generate_reasons
+from services.guardrail_service import calculate_confidence_band, rank_and_top3
+from services.lookup_service import get_district_features
+from services.prediction_service import build_vector, load_model, score_candidate_crops
 
-V21_DIR = os.path.join(os.path.dirname(__file__), '..', 'models', 'regional_v2.1')
-LEGACY_DIR = os.path.join(os.path.dirname(__file__), '..', 'models', 'legacy')
-BASE_MODELS_DIR = os.path.join(os.path.dirname(__file__), '..', 'models')
+logger = logging.getLogger("uvicorn.error")
 
-_regional_model = None
-_hybrid_config = None
-_prior_table = None
+MODELS_DIR = os.path.join(os.path.dirname(__file__), "..", "models")
+SEASONS = ("kharif", "rabi")
 
-
-def _load_regional_model():
-    global _regional_model
-    if _regional_model is None:
-        import joblib
-        model_paths = [
-            os.path.join(V21_DIR, 'crop_model_regional.pkl'),
-            os.path.join(BASE_MODELS_DIR, 'crop_model_regional.pkl'),
-            os.path.join(LEGACY_DIR, 'crop_model_regional.pkl'),
-        ]
-        for path in model_paths:
-            if os.path.exists(path):
-                _regional_model = joblib.load(path)
-                break
-    return _regional_model
+LIMITS = [
+    "Based on crop records up to 2014, so recent changes are not included.",
+    "Soil and irrigation values are state averages, not measurements from your field.",
+    "On 2014 records it scored 0.913 (NDCG@3), against 0.908 for simply listing each "
+    "district's usual crops. The model itself adds little.",
+]
 
 
-def _load_hybrid_artifacts():
-    global _hybrid_config, _prior_table
-    import pandas as pd
-    import json
-    if _hybrid_config is None:
-        cfg_paths = [
-            os.path.join(V21_DIR, 'hybrid_config.json'),
-            os.path.join(BASE_MODELS_DIR, 'hybrid_config.json'),
-        ]
-        for path in cfg_paths:
-            if os.path.exists(path):
-                with open(path, 'r') as f:
-                    _hybrid_config = json.load(f)
-                break
-        if _hybrid_config is None:
-            _hybrid_config = {"alpha": 0.5, "model_version": "v2.1-regional-hybrid"}
+@functools.lru_cache(maxsize=1)
+def _load_config() -> dict:
+    with open(os.path.join(MODELS_DIR, "hybrid_config.json"), encoding="utf-8") as file:
+        return json.load(file)
 
-    if _prior_table is None:
-        prior_paths = [
-            os.path.join(V21_DIR, 'district_season_prior.parquet'),
-            os.path.join(BASE_MODELS_DIR, 'district_season_prior.parquet'),
-        ]
-        for path in prior_paths:
-            if os.path.exists(path):
-                _prior_table = pd.read_parquet(path)
-                break
-    return _hybrid_config, _prior_table
+
+@functools.lru_cache(maxsize=1)
+def _load_history() -> dict:
+    table = pd.read_parquet(os.path.join(MODELS_DIR, "district_season_prior.parquet"))
+    return {
+        (row.district_id, row.season, row.crop): float(row.prior_prob)
+        for row in table.itertuples(index=False)
+    }
+
+
+def _failure(message: str) -> dict:
+    return {"success": False, "error": message, "abstain": True}
 
 
 async def recommend_regional(
@@ -74,242 +61,112 @@ async def recommend_regional(
     season: str = "kharif",
     measured_ph: float = None,
 ) -> dict:
-    """
-    Full regional crop recommendation pipeline.
-    Returns structured recommendation response.
-    """
-    trace = {"steps": []}
+    if season not in SEASONS:
+        return _failure("The regional model covers only Kharif and Rabi.")
 
-    # ── Step 1: Resolve district ──────────────────────────────────────────────
-    from services.district_service import resolve_district
-    district_info = resolve_district(location=location, lat=latitude, lon=longitude)
-    trace["steps"].append({
-        "step": "district_resolution",
-        "found": district_info.get("found", False),
-        "method": district_info.get("method", "name_lookup")
-    })
+    district = resolve_district(location=location, lat=latitude, lon=longitude)
+    if not district["found"]:
+        close = suggest_districts(location or "")
+        hint = f" Did you mean {' or '.join(close)}?" if close else ""
+        return _failure(f"District not found: {location or 'these coordinates'} has no farm records here.{hint}")
 
-    if not district_info["found"]:
-        return {
-            "success": False,
-            "error": f"District not found for location '{location}'. "
-                     "Use GET /crop/districts to see supported locations.",
-            "abstain": True,
-        }
+    name = district["district_name"]
+    features = get_district_features(district, season, measured_ph)
+    if not features:
+        return _failure(f"Season not found: {name} has no {season.title()} records.")
 
-    district_id   = district_info["district_id"]
-    district_name = district_info["district_name"]
-    state         = district_info["state"]
+    history = _load_history()
+    has_history = any(key[0] == district["district_id"] and key[1] == season for key in history)
+    if not has_history:
+        return _failure(f"History not found: {name} has no crop history for {season.title()}.")
 
-    # ── Step 2: Load precomputed features ─────────────────────────────────────
-    try:
-        from services.lookup_service import get_district_features
-        features = get_district_features(
-            district_id, season,
-            measured_ph=measured_ph,
-            district_name=district_name
-        )
-
-        if features.get("error"):
-            return {
-                "success": False,
-                "error": f"Feature data not available for {district_name}. "
-                         "Run the full pipeline to generate lookup data.",
-                "abstain": True,
-            }
-    except FileNotFoundError:
-        # Lookup table not generated yet — use real-time fallback
-        features = _build_realtime_features(district_info, season, measured_ph)
-
-    trace["steps"].append({
-        "step": "feature_lookup",
-        "district_id": district_id
-    })
-
-    # ── Step 3: Score candidate crops (Hybrid Model) ──────────────────────────
-    model = _load_regional_model()
-    if model is None:
-        return {
-            "success": False,
-            "error": "Regional model not trained yet. Run ml/pipeline/run_full_pipeline.py.",
-            "abstain": True,
-        }
-
-    from services.prediction_service import score_candidate_crops
-    ml_candidates = score_candidate_crops(features, district_id, season)
-    trace["steps"].append({
-        "step": "ml_scoring",
-        "candidates": len(ml_candidates)
-    })
-
-    hybrid_cfg, prior_df = _load_hybrid_artifacts()
-    alpha = float(hybrid_cfg.get("alpha", 0.5)) if hybrid_cfg else 0.5
-
+    # ── Score every crop ──────────────────────────────────────────────────────
+    config = _load_config()
+    alpha = float(config["alpha"])
     ranked = []
-    for item in ml_candidates:
-        crop = item["crop"]
-        ml_score = item["score"]
-        prior_prob = 0.0
-
-        if prior_df is not None:
-            m = prior_df[
-                (prior_df["district_id"] == district_id) &
-                (prior_df["season"] == season.lower()) &
-                (prior_df["crop"] == crop)
-            ]
-            if not m.empty:
-                prior_prob = float(m.iloc[0]["prior_prob"])
-            else:
-                m_crop = prior_df[prior_df["crop"] == crop]
-                prior_prob = float(m_crop["prior_prob"].mean()) if not m_crop.empty else 0.0
-
-        hybrid_score = round(alpha * ml_score + (1.0 - alpha) * prior_prob, 4)
+    for item in score_candidate_crops(features):
+        past_share = history.get((district["district_id"], season, item["crop"]), 0.0)
         ranked.append({
-            "crop": crop,
-            "score": hybrid_score,
-            "raw_probability": item.get("raw_probability", ml_score),
-            "ml_probability": ml_score,
-            "prior_probability": round(prior_prob, 4),
+            "crop": item["crop"],
+            "score": round(alpha * item["score"] + (1 - alpha) * past_share, 4),
+            "raw_probability": item["raw_probability"],
+            "ml_probability": item["score"],
+            "prior_probability": round(past_share, 4),
         })
+    ranked.sort(key=lambda item: item["score"], reverse=True)
 
-    ranked = sorted(ranked, key=lambda x: x["score"], reverse=True)
-    trace["steps"].append({
-        "step": "hybrid_ranking",
-        "alpha": alpha,
-        "top_score": ranked[0]["score"] if ranked else 0
-    })
-
-    # ── Step 4: Guardrails + Ranking ──────────────────────────────────────────
-    from services.guardrail_service import rank_and_top3
+    # ── Remove or flag crops that do not fit ──────────────────────────────────
     top3, flags, abstain, abstain_reason = rank_and_top3(ranked, features, season)
-    trace["steps"].append({
-        "step": "guardrails",
-        "flags_count": len(flags),
-        "abstain": abstain
-    })
+    excluded = {flag["crop"]: flag["reason"] for flag in flags if flag["action"] == "exclude"}
+    for item in ranked:
+        item["excluded_reason"] = excluded.get(item["crop"])
+        item["confidence_band"] = calculate_confidence_band(item["score"])
+    all_candidates = sorted(ranked, key=lambda item: item["excluded_reason"] is not None)
 
-    # ── Step 5: SHAP Explanations ─────────────────────────────────────────────
-    from services.prediction_service import _build_vector
-    from services.explanation_service import generate_reasons
-
-    recommendations = []
-    for rank, item in enumerate(top3, start=1):
-        crop    = item["crop"]
-        vec     = _build_vector(features, crop)
-
-        try:
-            reasons = generate_reasons(model, vec, top_n=3)
-        except Exception:
-            reasons = [
-                "Based on historical regional crop patterns",
-                "Soil and climate conditions are compatible",
-                "Irrigation availability supports this crop",
-            ]
-
-        recommendations.append({
-            "rank":                    rank,
-            "crop":                    crop,
-            "ml_probability":          item.get("ml_probability", 0.0),
-            "prior_score":             item.get("prior_probability", 0.0),
-            "hybrid_rank_score":       item["score"],
-            "confidence_band":         item.get("confidence_band", "medium"),
-            "guardrail_status":        item.get("guardrail_status", "pass" if not item.get("guardrail_warnings") else "flagged"),
-            "guardrail_warnings":      item.get("guardrail_warnings", []),
-            "reasons":                 reasons,
-        })
-
-    # ── Step 6: Build response ─────────────────────────────────────────────────
-    model_version = hybrid_cfg.get("model_version", "v2.1-regional-hybrid") if hybrid_cfg else "v2.1-regional-hybrid"
-    response_dict = {
-        "success":          True,
-        "district":         district_name,
-        "district_id":      district_id,
-        "state":            state,
-        "season":           season,
-        "model_version":    model_version,
-        "provenance": {
-            "crop_data": {
-                "source": "Kaggle Crop Production in India (DES)",
-                "version": "2023-kaggle-upload",
-            },
-            "climate": {
-                "source": features.get("climate_source", "open_meteo"),
-                "resolution": features.get("climate_resolution", "district_centroid"),
-                "window": "10-year trailing normals [Y-10, Y-1]",
-            },
-            "soil": {
-                "source": features.get("soil_source", "nbss_state_fallback"),
-                "resolution": features.get("soil_resolution", "state_fallback"),
-                "fallback": features.get("soil_is_fallback", True),
-            },
-            "irrigation": {
-                "source": features.get("irrigation_source", "des_state_level"),
-                "resolution": features.get("irrigation_resolution", "state_level"),
-            },
-            "boundary": {
-                "version": "kaggle_des_district_names",
-            },
-            "model_version": model_version,
-            "hybrid_alpha": alpha,
-            "dataset_version": "v2.1",
-            "feature_schema_version": "25-dim",
-        },
-        "data_quality":     features.get("data_quality_score", "good"),
-        "ph_source":        features.get("ph_source", "soilgrids_regional"),
-        "recommendations":  recommendations,
-        "all_candidates":   ranked,
-        "flags":            flags,
-        "abstain":          abstain,
-        "abstain_reason":   abstain_reason if abstain else None,
-        "context": {
-            "temp_mean":             features.get("temp_mean"),
-            "rainfall_total":        features.get("rainfall_total"),
-            "rainfall_variability":  features.get("rainfall_variability"),
-            "soil_ph":               features.get("soil_ph"),
-            "soil_oc":               features.get("soil_oc"),
-            "soil_clay":             features.get("soil_clay"),
-            "soil_cec":              features.get("soil_cec"),
-            "irrigated_share":       features.get("lagged_irrigated_share"),
-        },
-    }
-
-    logger.debug("Regional recommendation trace: %s", json_module.dumps(trace, default=str))
-    if os.environ.get("ALIP_DEBUG_TRACE"):
-        response_dict["_trace"] = trace
-
-    return response_dict
-
-
-def _build_realtime_features(district_info: dict, season: str, measured_ph: float = None) -> dict:
-    """
-    Fallback when lookup table is not yet generated.
-    Uses soil_data.py + climate_data.py (existing ALIP data layer).
-    """
-    from data.soil_data import get_soil_data, get_rainfall
-    from data.climate_data import get_climate_normals
-
-    location = district_info["district_name"]
-    soil     = get_soil_data(location)
-    climate  = get_climate_normals(location, season)
-    rainfall = get_rainfall(season)
-
-    soil_ph = measured_ph if (measured_ph and 3.0 <= measured_ph <= 9.5) else soil.get("ph", 6.8)
+    model, _ = load_model()
+    recommendations = [
+        {
+            "rank": rank,
+            "crop": item["crop"],
+            "ml_probability": item["ml_probability"],
+            "prior_score": item["prior_probability"],
+            "hybrid_rank_score": item["score"],
+            "confidence_band": "low" if abstain else item["confidence_band"],
+            "guardrail_status": item["guardrail_status"],
+            "guardrail_warnings": item["guardrail_warnings"],
+            "history_note": (
+                f"A main crop here in {item['prior_probability']:.0%} of recorded {season.title()} seasons"
+            ),
+            "reasons": generate_reasons(model, build_vector(features, item["crop"]), top_n=3),
+        }
+        # A crop that scores zero is no recommendation, so there can be fewer than three.
+        for rank, item in enumerate((item for item in top3 if item["score"] > 0), start=1)
+    ]
 
     return {
-        "temp_mean":                climate.get("avg_temperature", 26.0),
-        "rainfall_total":           climate.get("seasonal_rainfall", rainfall),
-        "rainfall_variability":     0.4,
-        "preceding_monsoon_rainfall": climate.get("seasonal_rainfall", 80) * 2.0 if season == "rabi" else 0.0,
-        "soil_ph":                  soil_ph,
-        "soil_oc":                  4.5,
-        "soil_clay":                30.0,
-        "soil_cec":                 20.0,
-        "lagged_irrigated_share":   0.40,
-        "season_kharif":            int(season == "kharif"),
-        "data_quality_score":       "fallback",
-        "ph_source":                "measured" if measured_ph else "soildata_module",
-        "coverage": {
-            "has_climate": True, "has_soil": True,
-            "has_irrigation": False, "complete": False,
+        "success": True,
+        "district": name,
+        "district_id": district["district_id"],
+        "state": district["state"],
+        "match_method": district["method"],
+        "season": season,
+        "model_version": config["model_version"],
+        "limits": LIMITS,
+        "provenance": {
+            "crop_data": {"source": "Kaggle Crop Production in India (DES)", "version": "2023-kaggle-upload"},
+            "climate": {
+                "source": features["climate_source"],
+                "resolution": features["climate_resolution"],
+                "window": "10-year average",
+            },
+            "soil": {
+                "source": features["soil_source"],
+                "resolution": features["soil_resolution"],
+                "fallback": features["soil_is_fallback"],
+            },
+            "irrigation": {
+                "source": features["irrigation_source"],
+                "resolution": features["irrigation_resolution"],
+            },
+            "model_version": config["model_version"],
+            "hybrid_alpha": alpha,
+        },
+        "data_quality": features["data_quality_score"],
+        "ph_source": features["ph_source"],
+        "recommendations": recommendations,
+        "all_candidates": all_candidates,
+        "flags": flags,
+        "abstain": abstain,
+        "abstain_reason": abstain_reason if abstain else None,
+        "context": {
+            "temp_mean": features["temp_mean"],
+            "rainfall_total": features["rainfall_total"],
+            "rainfall_variability": features["rainfall_variability"],
+            "soil_ph": features["soil_ph"],
+            "regional_ph": features["regional_ph"],
+            "soil_oc": features["soil_oc"],
+            "soil_clay": features["soil_clay"],
+            "soil_cec": features["soil_cec"],
+            "irrigated_share": features["lagged_irrigated_share"],
         },
     }

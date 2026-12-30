@@ -8,7 +8,7 @@ from datetime import datetime
 # Add backend to path if needed
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
-from services.crop_service import (
+from ml.evaluation.crop_model_evaluation import (
     evaluate_model_kfold,
     evaluate_noise_robustness,
     evaluate_baseline_comparison,

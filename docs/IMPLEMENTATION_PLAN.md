@@ -15,7 +15,7 @@ Every module has code, and much of it is good. The main problems are missing lin
 |---|---|---|---|
 | 0 | Setup and shared parts | Backend done | The frontend has not been built, because Node.js is not installed |
 | 1 | Authentication | Backend done | The screens have not been run, because Node.js is not installed |
-| 2 | Crop recommendation | Mostly done | Some locations silently get the wrong soil data |
+| 2 | Crop recommendation | Backend done, except sourced soil data | Soil and rainfall are unsourced estimates, so results by location are weak. The screen has not been run. |
 | 3 | Disease detection | Blocked | The trained model file is not in the repository |
 | 4 | Weather advisory | Mostly done | Scores and spraying rules differ from the document |
 | 5 | Market operations | Partly done | Listings have no owner and little validation |
@@ -155,20 +155,27 @@ A module is done only when its acceptance checks pass, its automated tests pass,
 
 **Tasks**
 
-- [ ] 2.1 Match locations exactly, then by alias, then by state. Return which level was used: `exact`, `state` or `default`.
-- [ ] 2.2 Show a clear notice when soil or weather values are estimates.
-- [ ] 2.3 Fill in soil and seasonal rainfall for all 45 regions, with a source for each.
-- [ ] 2.4 Accept only Kharif, Rabi or Zaid, and flag crops that are out of season.
-- [ ] 2.5 Reject impossible manual values, such as pH above 14.
-- [ ] 2.6 Label the result "model probability", as the document asks.
-- [ ] 2.7 Retrain from a script and save the accuracy, precision, recall, F1 and confusion matrix with the model.
-- [ ] 2.8 Apply decision D2 to the regional model and state its limits. It scored 0.913 on NDCG@3, against 0.908 for simply using each district's past crops.
+- [x] 2.1 Match locations exactly, then by alias, then by state. Return which level was used: `exact`, `state` or `default`.
+- [x] 2.2 Show a clear notice when soil or weather values are estimates.
+- [ ] 2.3 Fill in soil and seasonal rainfall for all 45 regions, with a source for each. **Partly done:** every region now gets rainfall for its climate zone and season, but no value has a source. No published soil table on the training data's N, P, K scale was found. 21 regions use a state average, and Patna, Delhi and Raipur use general values. Each case is shown to the farmer.
+- [x] 2.4 Accept only Kharif, Rabi or Zaid, and flag crops that are out of season.
+- [x] 2.5 Reject impossible manual values, such as pH above 14.
+- [x] 2.6 Label the result "model probability", as the document asks.
+- [x] 2.7 Retrain from a script and save the accuracy, precision, recall, F1 and confusion matrix with the model.
+- [x] 2.8 Apply decision D2 to the regional model and state its limits. It scored 0.913 on NDCG@3, against 0.908 for simply using each district's past crops.
 
 **Acceptance checks**
 
 - Patna never uses Visakhapatnam's soil, and all 45 regions resolve correctly.
 - Exactly three crops are returned, in order of probability.
 - Weather failure still gives a result, with a visible notice.
+
+**Result**
+
+- All three acceptance checks pass in the backend tests. The screen was only checked for syntax, because Node.js is not installed.
+- The retrained Random Forest scores 99.3% accuracy on 440 held-out rows of its own dataset. The full results are in `backend/data/crop_model_info.json`. This is not accuracy on real farms.
+- **Results by location are still weak.** The soil and rainfall estimates rarely resemble the training data, so many places get mango, coconut or muskmelon whatever really grows there. Even a high probability, such as 80% for mango in Guntur, is not reliable. Better regional data (task 2.3) is the main fix.
+- The regional model never found a district's own history before, because two tables used different district IDs. It showed national averages instead. This is fixed. It covers 8 states and records up to 2014.
 
 ---
 

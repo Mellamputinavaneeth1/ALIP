@@ -151,6 +151,10 @@ HIGH_CONF_THRESHOLD   = 0.60
 MEDIUM_CONF_THRESHOLD = 0.35
 ABSTAIN_THRESHOLD     = 0.20
 
+# A crop outside its usual season stays if it was a main crop in this district in
+# at least half of the recorded years, such as Rabi rice in Warangal.
+LOCAL_CROP_SHARE = 0.50
+
 
 def calculate_confidence_band(score: float) -> str:
     if score >= HIGH_CONF_THRESHOLD:
@@ -175,7 +179,12 @@ def apply_guardrails(ranked_crops: list, features: dict, season: str) -> tuple[l
         warnings = []
 
         # Season check - hard exclude
-        if guards.get("seasons") and season not in guards["seasons"]:
+        out_of_season = guards.get("seasons") and season not in guards["seasons"]
+        if out_of_season and item.get("prior_probability", 0.0) >= LOCAL_CROP_SHARE:
+            w = "Not a usual %s crop in India, but regularly grown in this district" % season.title()
+            warnings.append(w)
+            flags.append({"rule_id": guards.get("rule_id"), "crop": crop, "action": "flag", "severity": "soft", "reason": w, "version": guards.get("version", GUARDRAIL_VERSION)})
+        elif out_of_season:
             flags.append({
                 "rule_id": guards.get("rule_id", "unknown"),
                 "crop": crop,
