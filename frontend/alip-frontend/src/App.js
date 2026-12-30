@@ -11,6 +11,7 @@ import CropRecommendation from './pages/CropRecommendation';
 import BrokerDashboard from './pages/BrokerDashboard';
 import DemandAnalysis from './pages/DemandAnalysis';
 import CropListing from './pages/CropListing';
+import MyListings from './pages/MyListings';
 import RegionalSupply from './pages/RegionalSupply';
 import AllListings from './pages/AllListings';
 import Notifications from './pages/Notifications';
@@ -56,9 +57,11 @@ function App() {
             <ProtectedRoute role="farmer"><CropRecommendation /></ProtectedRoute>
           } />
 
-          {/* Shared */}
           <Route path="/listing" element={
-            <ProtectedRoute><CropListing /></ProtectedRoute>
+            <ProtectedRoute role="farmer"><CropListing /></ProtectedRoute>
+          } />
+          <Route path="/my-listings" element={
+            <ProtectedRoute role="farmer"><MyListings /></ProtectedRoute>
           } />
 
           {/* Broker Routes */}

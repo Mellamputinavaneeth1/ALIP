@@ -41,8 +41,8 @@ const modules = [
     },
     {
       icon:        '📦',
-      title:       'All Listings',
-      description: 'View all available crop listings',
+      title:       'Crop Listings',
+      description: 'Find crops and send requests to farmers',
       color:       '#e67e22',
       path:        '/listings'
     },
@@ -52,13 +52,6 @@ const modules = [
       description: 'Check crop supply by region',
       color:       '#2980b9',
       path:        '/supply'
-    },
-    {
-      icon:        '➕',
-      title:       'Add Crop Listing',
-      description: 'Add new crop availability listing',
-      color:       '#27ae60',
-      path:        '/listing'
     },
     {
       icon:        '🔔',

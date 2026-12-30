@@ -1,396 +1,213 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { getMarketListings } from '../services/api';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
+import {
+  cancelInterest, getErrorMessage, getMarketListings, getMyRequests, sendInterest,
+} from '../services/api';
+import {
+  CropOptions, ListingFacts, MarketPage, RegionOptions, StatusBadge,
+  day, kg, pricePerKg, requestLabel, useMarketLists,
+} from '../components/Market';
 
-export default function AllListings() {
-  const navigate                = useNavigate();
-  const [listings, setListings] = useState([]);
-  const [filtered, setFiltered] = useState([]);
-  const [loading, setLoading]   = useState(true);
-  const [search, setSearch]     = useState('');
-  const [filterCrop, setFilterCrop] = useState('all');
+const NO_FILTERS = { crop: '', state: '', region: '', min_price: '', max_price: '', sort: 'newest' };
 
- useEffect(() => {
-    loadListings();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    applyFilter();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, filterCrop, listings]);
-
-  const loadListings = async () => {
-    try {
-      const res = await getMarketListings();
-      setListings(res.data.listings);
-      setFiltered(res.data.listings);
-      toast.success(`Loaded ${res.data.total} listings!`);
-    } catch (err) {
-      toast.error('Failed to load listings!');
-    }
-    setLoading(false);
-  };
-
-  const applyFilter = () => {
-    let result = listings;
-
-    if (search) {
-      result = result.filter(l =>
-        l.farmer_name.toLowerCase().includes(search.toLowerCase()) ||
-        l.location.toLowerCase().includes(search.toLowerCase()) ||
-        l.crop_name.toLowerCase().includes(search.toLowerCase())
-      );
-    }
-
-    if (filterCrop !== 'all') {
-      result = result.filter(l => l.crop_name === filterCrop);
-    }
-
-    setFiltered(result);
-  };
-
-  // Get unique crop names for filter
-  const uniqueCrops = ['all', ...new Set(listings.map(l => l.crop_name))];
-
-  const getStatusColor = (status) => {
-    if (status === 'available') return '#27ae60';
-    if (status === 'sold')      return '#e74c3c';
-    return '#f39c12';
-  };
-
-  if (loading) {
-    return (
-      <div style={styles.loadingContainer}>
-        <span style={styles.loadingIcon}>⏳</span>
-        <p>Loading listings...</p>
-      </div>
-    );
-  }
-
+function RequestForm({ listing, busy, onSend, onCancel }) {
+  const [offer, setOffer] = useState('');
+  const [message, setMessage] = useState('');
   return (
-    <div style={styles.container}>
-      {/* Header */}
-      <div style={styles.header}>
-        <button style={styles.backBtn} onClick={() => navigate('/broker')}>
-          ← Back
-        </button>
-        <h1 style={styles.headerTitle}>📦 All Crop Listings</h1>
-        <button
-          style={styles.refreshBtn}
-          onClick={loadListings}
-        >
-          🔄 Refresh
-        </button>
+    <form className="mk-request" onSubmit={(event) => {
+      event.preventDefault();
+      onSend({ offer_price_per_kg: offer, message });
+    }}>
+      <label className="mk-field">
+        Your price per kg (₹)
+        <input type="number" min="0" step="any" value={offer} onChange={(e) => setOffer(e.target.value)}
+          placeholder={`Empty = ${listing.price_per_kg}`} />
+      </label>
+      <label className="mk-field">
+        Message
+        <input maxLength={300} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Optional" />
+      </label>
+      <div className="mk-actions">
+        <button className="mk-btn mk-btn-broker" disabled={busy}>Send request</button>
+        <button type="button" className="mk-btn" onClick={onCancel}>Close</button>
       </div>
-
-      <div style={styles.content}>
-        {/* Stats Row */}
-        <div style={styles.statsRow}>
-          <div style={styles.statCard}>
-            <p style={styles.statValue}>{listings.length}</p>
-            <p style={styles.statLabel}>📦 Total Listings</p>
-          </div>
-          <div style={styles.statCard}>
-            <p style={styles.statValue}>
-              {new Set(listings.map(l => l.location)).size}
-            </p>
-            <p style={styles.statLabel}>📍 Regions</p>
-          </div>
-          <div style={styles.statCard}>
-            <p style={styles.statValue}>
-              {new Set(listings.map(l => l.crop_name)).size}
-            </p>
-            <p style={styles.statLabel}>🌾 Crop Types</p>
-          </div>
-          <div style={styles.statCard}>
-            <p style={styles.statValue}>
-              {listings.reduce((a, b) => a + b.quantity_kg, 0).toFixed(0)} kg
-            </p>
-            <p style={styles.statLabel}>⚖️ Total Quantity</p>
-          </div>
-        </div>
-
-        {/* Search and Filter */}
-        <div style={styles.filterCard}>
-          <div style={styles.filterRow}>
-            <input
-              style={styles.searchInput}
-              placeholder="🔍 Search by farmer, location, or crop..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <select
-              style={styles.select}
-              value={filterCrop}
-              onChange={(e) => setFilterCrop(e.target.value)}
-            >
-              {uniqueCrops.map(crop => (
-                <option key={crop} value={crop}>
-                  {crop === 'all' ? '🌾 All Crops' : crop}
-                </option>
-              ))}
-            </select>
-          </div>
-          <p style={styles.resultCount}>
-            Showing {filtered.length} of {listings.length} listings
-          </p>
-        </div>
-
-        {/* Listings Grid */}
-        {filtered.length > 0 ? (
-          <div style={styles.grid}>
-            {filtered.map((listing, idx) => (
-              <div key={idx} style={styles.listingCard}>
-                {/* Card Header */}
-                <div style={styles.cardHeader}>
-                  <span style={styles.cropIcon}>🌾</span>
-                  <div>
-                    <h3 style={styles.cropName}>
-                      {listing.crop_name.charAt(0).toUpperCase() +
-                       listing.crop_name.slice(1)}
-                    </h3>
-                    <span style={{
-                      ...styles.statusBadge,
-                      background: getStatusColor(listing.status)
-                    }}>
-                      {listing.status}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Card Details */}
-                <div style={styles.cardDetails}>
-                  <div style={styles.detailRow}>
-                    <span style={styles.detailIcon}>👨‍🌾</span>
-                    <span style={styles.detailText}>{listing.farmer_name}</span>
-                  </div>
-                  <div style={styles.detailRow}>
-                    <span style={styles.detailIcon}>📍</span>
-                    <span style={styles.detailText}>
-                      {listing.location.charAt(0).toUpperCase() +
-                       listing.location.slice(1)}
-                    </span>
-                  </div>
-                  <div style={styles.detailRow}>
-                    <span style={styles.detailIcon}>⚖️</span>
-                    <span style={styles.detailText}>
-                      {listing.quantity_kg} kg available
-                    </span>
-                  </div>
-                  <div style={styles.detailRow}>
-                    <span style={styles.detailIcon}>💰</span>
-                    <span style={styles.detailText}>
-                      ₹{listing.price_per_kg}/kg
-                    </span>
-                  </div>
-                  {listing.contact && (
-                    <div style={styles.detailRow}>
-                      <span style={styles.detailIcon}>📞</span>
-                      <span style={styles.detailText}>{listing.contact}</span>
-                    </div>
-                  )}
-                </div>
-
-                {/* Total Value */}
-                <div style={styles.totalValue}>
-                  <p style={styles.totalLabel}>Total Value</p>
-                  <p style={styles.totalAmount}>
-                    ₹{(listing.quantity_kg * listing.price_per_kg).toFixed(2)}
-                  </p>
-                </div>
-
-                {/* Contact Button */}
-                <button
-                  style={styles.contactBtn}
-                  onClick={() => {
-                    if (listing.contact) {
-                      toast.success(`Contact: ${listing.contact}`);
-                    } else {
-                      toast.error('No contact info available');
-                    }
-                  }}
-                >
-                  📞 Contact Farmer
-                </button>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div style={styles.emptyCard}>
-            <span style={styles.emptyIcon}>📭</span>
-            <h3 style={styles.emptyTitle}>No Listings Found</h3>
-            <p style={styles.emptyText}>
-              {listings.length === 0
-                ? 'No crop listings available yet. Farmers need to add listings.'
-                : 'No listings match your search. Try different filters.'}
-            </p>
-          </div>
-        )}
-      </div>
-    </div>
+    </form>
   );
 }
 
-const styles = {
-  container:        { minHeight: '100vh', background: '#f5f6fa' },
-  loadingContainer: {
-    minHeight:      '100vh',
-    display:        'flex',
-    flexDirection:  'column',
-    alignItems:     'center',
-    justifyContent: 'center',
-    fontSize:       '18px',
-    color:          '#666'
-  },
-  loadingIcon: { fontSize: '48px', marginBottom: '16px' },
-  header: {
-    background:     'linear-gradient(135deg, #1a237e, #283593)',
-    padding:        '16px 32px',
-    display:        'flex',
-    alignItems:     'center',
-    gap:            '16px'
-  },
-  backBtn: {
-    padding:      '8px 16px',
-    background:   'rgba(255,255,255,0.2)',
-    color:        'white',
-    border:       'none',
-    borderRadius: '8px',
-    cursor:       'pointer',
-    fontSize:     '14px'
-  },
-  headerTitle: { color: 'white', margin: '0', fontSize: '22px', flex: 1 },
-  refreshBtn: {
-    padding:      '8px 16px',
-    background:   'rgba(255,255,255,0.2)',
-    color:        'white',
-    border:       '1px solid rgba(255,255,255,0.4)',
-    borderRadius: '8px',
-    cursor:       'pointer',
-    fontSize:     '13px'
-  },
-  content: { padding: '24px 32px' },
-  statsRow: {
-    display:             'grid',
-    gridTemplateColumns: 'repeat(4, 1fr)',
-    gap:                 '16px',
-    marginBottom:        '24px'
-  },
-  statCard: {
-    background:   'white',
-    borderRadius: '12px',
-    padding:      '20px',
-    textAlign:    'center',
-    boxShadow:    '0 4px 20px rgba(0,0,0,0.08)'
-  },
-  statValue: {
-    fontSize:   '24px',
-    fontWeight: 'bold',
-    color:      '#2c3e50',
-    margin:     '0 0 4px'
-  },
-  statLabel: { color: '#666', margin: '0', fontSize: '13px' },
-  filterCard: {
-    background:   'white',
-    borderRadius: '16px',
-    padding:      '20px',
-    marginBottom: '24px',
-    boxShadow:    '0 4px 20px rgba(0,0,0,0.08)'
-  },
-  filterRow: { display: 'flex', gap: '12px', marginBottom: '8px' },
-  searchInput: {
-    flex:         1,
-    padding:      '12px 16px',
-    border:       '2px solid #e0e0e0',
-    borderRadius: '8px',
-    fontSize:     '14px',
-    outline:      'none'
-  },
-  select: {
-    padding:      '12px 16px',
-    border:       '2px solid #e0e0e0',
-    borderRadius: '8px',
-    fontSize:     '14px',
-    outline:      'none',
-    cursor:       'pointer',
-    background:   'white'
-  },
-  resultCount: { color: '#666', margin: '0', fontSize: '13px' },
-  grid: {
-    display:             'grid',
-    gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-    gap:                 '20px'
-  },
-  listingCard: {
-    background:   'white',
-    borderRadius: '16px',
-    padding:      '20px',
-    boxShadow:    '0 4px 20px rgba(0,0,0,0.08)'
-  },
-  cardHeader: {
-    display:      'flex',
-    alignItems:   'center',
-    gap:          '12px',
-    marginBottom: '16px',
-    paddingBottom:'16px',
-    borderBottom: '1px solid #f0f0f0'
-  },
-  cropIcon:  { fontSize: '36px' },
-  cropName: {
-    fontSize:   '18px',
-    fontWeight: 'bold',
-    color:      '#2c3e50',
-    margin:     '0 0 4px'
-  },
-  statusBadge: {
-    display:      'inline-block',
-    padding:      '2px 10px',
-    borderRadius: '10px',
-    color:        'white',
-    fontSize:     '11px',
-    fontWeight:   'bold'
-  },
-  cardDetails:  { marginBottom: '16px' },
-  detailRow: {
-    display:      'flex',
-    alignItems:   'center',
-    gap:          '8px',
-    marginBottom: '8px'
-  },
-  detailIcon: { fontSize: '16px', width: '20px' },
-  detailText: { color: '#555', fontSize: '14px' },
-  totalValue: {
-    background:   '#f0fff4',
-    borderRadius: '8px',
-    padding:      '12px',
-    marginBottom: '12px',
-    display:      'flex',
-    justifyContent:'space-between',
-    alignItems:   'center'
-  },
-  totalLabel:  { color: '#666', margin: '0', fontSize: '13px' },
-  totalAmount: { color: '#27ae60', fontWeight: 'bold', margin: '0', fontSize: '16px' },
-  contactBtn: {
-    width:        '100%',
-    padding:      '10px',
-    background:   'linear-gradient(135deg, #1a237e, #283593)',
-    color:        'white',
-    border:       'none',
-    borderRadius: '8px',
-    cursor:       'pointer',
-    fontWeight:   'bold',
-    fontSize:     '14px'
-  },
-  emptyCard: {
-    background:   'white',
-    borderRadius: '16px',
-    padding:      '48px',
-    textAlign:    'center',
-    boxShadow:    '0 4px 20px rgba(0,0,0,0.08)'
-  },
-  emptyIcon:  { fontSize: '64px', display: 'block', marginBottom: '16px' },
-  emptyTitle: { fontSize: '20px', color: '#2c3e50', margin: '0 0 8px' },
-  emptyText:  { color: '#666', fontSize: '14px', margin: '0' }
-};
+export default function AllListings() {
+  const lists = useMarketLists();
+  const [view, setView] = useState('open');          // open | requests
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const [page, setPage] = useState(1);
+  const [result, setResult] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [asking, setAsking] = useState(null);        // id of the listing with an open form
+  const [busy, setBusy] = useState(false);
+  const latest = useRef(0);
+
+  const load = useCallback(async () => {
+    const number = ++latest.current;  // ignore an older, slower reply
+    try {
+      const wanted = Object.fromEntries(Object.entries({ ...filters, page }).filter(([, value]) => value !== ''));
+      const reply = await (view === 'open' ? getMarketListings(wanted) : getMyRequests());
+      if (number === latest.current) { setResult(reply.data); setFailed(false); }
+    } catch (error) {
+      if (number === latest.current) {
+        setFailed(true);
+        toast.error(getErrorMessage(error, 'Could not load the listings'));
+      }
+    }
+  }, [view, filters, page]);
+
+  // A short pause, so typing a price does not send a request for every digit
+  useEffect(() => {
+    const timer = setTimeout(load, 250);
+    return () => clearTimeout(timer);
+  }, [load]);
+
+  const change = (name) => (event) => {
+    const { value } = event.target;
+    setFilters((current) => ({
+      ...current, [name]: value,
+      ...(name === 'state' && { region: '' }),
+    }));
+    setPage(1);
+  };
+  const show = (next) => { setResult(null); setAsking(null); setPage(1); setView(next); };
+
+  const run = async (request, message) => {
+    setBusy(true);
+    try {
+      await request;
+      toast.success(message);
+      setAsking(null);
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'This did not work. Please try again.'));
+    }
+    await load();
+    setBusy(false);
+  };
+
+  const stateNames = [...new Set(Object.values(lists.states))].sort();
+  const regionsShown = Object.fromEntries(
+    Object.entries(lists.states).filter(([, state]) => !filters.state || state === filters.state)
+  );
+
+  const card = (listing) => {
+    const mine = listing.my_interest;
+    const open = listing.status === 'available' && listing.has_owner;
+    const canCancel = mine && (mine.status === 'pending' || (mine.status === 'accepted' && listing.status === 'reserved'));
+    return (
+      <article key={listing.id} className="mk-card">
+        <div className="mk-card-top"><h3>{listing.crop_label}</h3><StatusBadge status={listing.status} /></div>
+        <p>👨‍🌾 {listing.farmer_name}</p>
+        <ListingFacts listing={listing} />
+        <p className="mk-muted">Listed on {day(listing.created_at)}</p>
+        {mine && (
+          <div className="mk-request">
+            <strong>{requestLabel(mine.status)}</strong>
+            <p>Your offer: {mine.offer_price_per_kg ? pricePerKg(mine.offer_price_per_kg) : 'the asking price'}</p>
+            {mine.status === 'accepted' && (
+              <>
+                <p>Agreed price: <strong>{pricePerKg(listing.agreed_price_per_kg)}</strong></p>
+                <p>📞 {listing.contact || 'This farmer has not added a phone number.'}</p>
+              </>
+            )}
+          </div>
+        )}
+        {!listing.has_owner && <p className="mk-muted">An older listing without an owner. Nobody can answer requests.</p>}
+        {asking === listing.id ? (
+          <RequestForm
+            listing={listing} busy={busy} onCancel={() => setAsking(null)}
+            onSend={(data) => run(sendInterest(listing.id, data), 'Request sent. The farmer will decide.')}
+          />
+        ) : (
+          <div className="mk-actions">
+            {open && mine?.status !== 'pending' && (
+              <button type="button" className="mk-btn mk-btn-broker" disabled={busy} onClick={() => setAsking(listing.id)}>
+                {mine ? 'Send a new request' : "I'm interested"}
+              </button>
+            )}
+            {canCancel && (
+              <button type="button" className="mk-btn" disabled={busy}
+                onClick={() => run(cancelInterest(listing.id), 'Request cancelled')}>
+                {mine.status === 'accepted' ? 'Cancel the deal' : 'Cancel request'}
+              </button>
+            )}
+          </div>
+        )}
+      </article>
+    );
+  };
+
+  return (
+    <MarketPage title="📦 Crop Listings" back="/broker" broker>
+      <div className="mk-tabs">
+        <button type="button" className="mk-btn" aria-pressed={view === 'open'} onClick={() => show('open')}>Open listings</button>
+        <button type="button" className="mk-btn" aria-pressed={view === 'requests'} onClick={() => show('requests')}>My requests</button>
+        <button type="button" className="mk-btn" onClick={load}>🔄 Refresh</button>
+      </div>
+
+      {view === 'open' && (
+        <div className="mk-card">
+          <div className="mk-filters">
+            <label className="mk-field">Crop
+              <select value={filters.crop} onChange={change('crop')}>
+                <option value="">All crops</option><CropOptions {...lists} />
+              </select>
+            </label>
+            <label className="mk-field">State
+              <select value={filters.state} onChange={change('state')}>
+                <option value="">All states</option>
+                {stateNames.map((state) => <option key={state}>{state}</option>)}
+              </select>
+            </label>
+            <label className="mk-field">Region
+              <select value={filters.region} onChange={change('region')}>
+                <option value="">All regions</option><RegionOptions states={regionsShown} />
+              </select>
+            </label>
+            <label className="mk-field">Lowest price (₹/kg)
+              <input type="number" min="0" step="any" value={filters.min_price} onChange={change('min_price')} />
+            </label>
+            <label className="mk-field">Highest price (₹/kg)
+              <input type="number" min="0" step="any" value={filters.max_price} onChange={change('max_price')} />
+            </label>
+            <label className="mk-field">Sort by
+              <select value={filters.sort} onChange={change('sort')}>
+                <option value="newest">Newest first</option>
+                <option value="price_low">Lowest price</option>
+                <option value="price_high">Highest price</option>
+                <option value="quantity">Largest quantity</option>
+              </select>
+            </label>
+          </div>
+          {result?.total != null && (
+            <p>
+              <strong>{result.total}</strong> open listings, <strong>{kg(result.total_quantity_kg)}</strong> in total,
+              in {result.regions} {result.regions === 1 ? 'region' : 'regions'}
+            </p>
+          )}
+        </div>
+      )}
+
+      {!result && <p>{failed ? 'The listings could not be loaded.' : 'Loading...'}</p>}
+      {result?.listings.length === 0 && (
+        <div className="mk-card mk-empty">
+          <h2>{view === 'open' ? 'No listings match' : 'No requests yet'}</h2>
+          <p>{view === 'open' ? 'Try fewer filters.' : 'Open a listing and choose "I\'m interested".'}</p>
+        </div>
+      )}
+      {result?.listings.length > 0 && <div className="mk-grid">{result.listings.map(card)}</div>}
+
+      {view === 'open' && result?.pages > 1 && (
+        <div className="mk-actions" style={{ justifyContent: 'center', alignItems: 'center', marginTop: 24 }}>
+          <button type="button" className="mk-btn" disabled={result.page <= 1} onClick={() => setPage(result.page - 1)}>← Previous</button>
+          <span>Page {result.page} of {result.pages}</span>
+          <button type="button" className="mk-btn" disabled={result.page >= result.pages} onClick={() => setPage(result.page + 1)}>Next →</button>
+        </div>
+      )}
+    </MarketPage>
+  );
+}

@@ -30,7 +30,7 @@ Copy-Item .env.example .env
 
 Open `backend/.env` and fill in the values. The file explains each one. Never commit it or share it.
 
-**No database yet?** Set `STORAGE_MODE=local`. Users and listings are then saved in files on your computer. Shipments, ratings and supply history need MongoDB.
+**No database yet?** Set `STORAGE_MODE=local`. Users, listings and daily supply are then saved in files on your computer. Shipments and ratings need MongoDB.
 
 ## 2. Start the backend
 
@@ -92,7 +92,7 @@ This saves the model and its test results (`data/crop_model_info.json`).
 - **Crop recommendations by location are rough.** Soil and rainfall values are estimates without a recorded source. A high model probability does not make a result reliable.
 - The District History tab covers 8 states and uses crop records up to 2014.
 - Login tokens last 30 minutes by default. There is no password reset yet.
-- Prices, demand levels and region details are estimates, not live market data.
+- Prices, demand levels and region details are estimates, not live market data. The state prices on the listing form are from 29 December 2026.
 
 ## Where shared data lives
 

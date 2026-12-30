@@ -23,6 +23,20 @@ CROPS = {
     "onion":     {"tier": 2, "base_price": 20, "elasticity": 0.50},
 }
 
+CROP_ALIASES = {
+    "paddy": "rice", "dhan": "rice", "corn": "maize", "kapas": "cotton",
+    "peanut": "groundnut", "soyabean": "soybean", "soya": "soybean",
+    "tomatoes": "tomato", "bananas": "banana", "potatoes": "potato", "onions": "onion",
+}
+
+
+def resolve_crop(name: str | None) -> str | None:
+    """The standard crop name, or None if ALIP does not trade this crop."""
+    key = (name or "").strip().lower()
+    key = CROP_ALIASES.get(key, key)
+    return key if key in CROPS else None
+
+
 DEFAULT_TIER = 3
 DEFAULT_BASE_PRICE = 25
 DEFAULT_ELASTICITY = 0.35

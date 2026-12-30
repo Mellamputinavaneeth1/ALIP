@@ -82,11 +82,41 @@ export const getCropRecommendationRegional = (data) =>
 export const addCropListing = (data) =>
   api.post('/market/listing/add', data);
 
-export const getMarketListings = () =>
-  api.get('/market/listings');
+export const editCropListing = (id, data) =>
+  api.patch(`/market/listing/${encodeURIComponent(id)}`, data);
+
+export const getMyListings = () =>
+  api.get('/market/listing/mine');
+
+export const getListingGuide = (crop, region) =>
+  api.get('/market/listing/guide', { params: { crop, region } });
+
+// action: sold, withdraw, relist or release
+export const changeListingStatus = (id, action) =>
+  api.post(`/market/listing/${encodeURIComponent(id)}/status/${action}`);
+
+// decision: accept or reject
+export const answerBroker = (id, brokerId, decision) =>
+  api.post(`/market/listing/${encodeURIComponent(id)}/interest/${encodeURIComponent(brokerId)}/${decision}`);
+
+// filters: crop, state, region, min_price, max_price, sort, page
+export const getMarketListings = (filters = {}) =>
+  api.get('/market/listings', { params: filters });
+
+export const getMyRequests = () =>
+  api.get('/market/listings/requests');
+
+export const sendInterest = (id, data) =>
+  api.post(`/market/listings/${encodeURIComponent(id)}/interest`, data);
+
+export const cancelInterest = (id) =>
+  api.post(`/market/listings/${encodeURIComponent(id)}/interest/withdraw`);
 
 export const getRegionalSupply = (region) =>
-  api.get(`/market/supply/${region}`);
+  api.get(`/market/supply/${encodeURIComponent(region)}`);
+
+export const getCropSupply = (crop) =>
+  api.get(`/market/supply/crop/${encodeURIComponent(crop)}`);
 
 export const getDemandAnalysis = (region) =>
   api.get(`/market/demand/${region}`);
@@ -129,10 +159,6 @@ export const getMyShipments = (status = null, limit = 20) =>
   api.get('/market/demand/shipments/mine', {
     params: { status, limit }
   });
-
-// ─── Supply History APIs ───────────────────────────────────
-export const recordSupply = (data) =>
-  api.post('/market/demand/record-supply', data);
 
 // ─── Broker Trust APIs ─────────────────────────────────────
 export const getBrokerReliability = (brokerId) =>

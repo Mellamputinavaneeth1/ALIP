@@ -18,7 +18,7 @@ Every module has code, and much of it is good. The main problems are missing lin
 | 2 | Crop recommendation | Done, except sourced soil data | Soil and rainfall are unsourced estimates, so results by location are weak |
 | 3 | Disease detection | Blocked | The trained model file is not in the repository |
 | 4 | Weather advisory | Done | Live weather and Gemini have not been tried with real keys |
-| 5 | Market operations | Partly done | Listings have no owner and little validation |
+| 5 | Market operations | Done | Not tried with a real MongoDB database. The fixed alert limits are too low |
 | 6 | Notifications | Partly done | No polling, no saved history shown, no farmer access |
 | 7 | Demand analysis | Partly done | 45% of the ranking score is the same for every destination |
 
@@ -279,21 +279,33 @@ A module is done only when its acceptance checks pass, its automated tests pass,
 
 **Tasks**
 
-- [ ] 5.1 Save the owner's ID from the token. Fill in the farmer's name from their profile.
-- [ ] 5.2 Use dropdowns for crop and region, based on the shared tables. Require positive quantity and price, within sensible limits.
-- [ ] 5.3 Add "My Listings" for farmers: edit, mark sold, remove.
-- [ ] 5.4 Add an "I'm interested" or reserve step for brokers, so a listing can lead to a deal.
-- [ ] 5.5 Add crop, region and price filters plus paging on the backend.
-- [ ] 5.6 Record a daily supply total per region and crop from real listings. Module 7 needs at least seven days of it.
-- [ ] 5.7 Keep the fixed-threshold check here, clearly separate from the predicted threshold in Module 7.
-- [ ] 5.8 Convert existing listings to the standard region and crop names.
-- [ ] 5.9 Decide whether brokers may add listings. The code allows it, but the document gives this to farmers.
+- [x] 5.1 Save the owner's ID from the token. Fill in the farmer's name from their profile.
+- [x] 5.2 Use dropdowns for crop and region, based on the shared tables. Require positive quantity and price, within sensible limits.
+- [x] 5.3 Add "My Listings" for farmers: edit, mark sold, remove.
+- [x] 5.4 Add an "I'm interested" or reserve step for brokers, so a listing can lead to a deal.
+- [x] 5.5 Add crop, region and price filters plus paging on the backend.
+- [x] 5.6 Record a daily supply total per region and crop from real listings. Module 7 needs at least seven days of it.
+- [x] 5.7 Keep the fixed-threshold check here, clearly separate from the predicted threshold in Module 7.
+- [x] 5.8 Convert existing listings to the standard region and crop names.
+- [x] 5.9 Decide whether brokers may add listings. The code allows it, but the document gives this to farmers.
 
 **Acceptance checks**
 
 - A farmer's new listing appears in the broker's view with the right owner.
 - Only the owner can edit or remove a listing.
 - Regional totals equal the sum of available listings, and sold listings are left out.
+
+**Result**
+
+- All three acceptance checks pass in the backend tests. The full path was also run in a browser: add, edit, search, offer, accept.
+- The design follows the research in `reports/Regional crop listings and supply.md`. Units, prices, seasons and normal supply differ by state, so the form and the supply screen do too. The values are in `backend/data/market_info.py`, which marks sourced figures and project choices. **The project choices need agreement before the final report.**
+- **Listings:** quantities are saved in kg and prices per kg. Bags and crates need a weight. Unlikely prices are refused; unusual ones only give a warning. Only farmers can add listings (5.9). Sugarcane cannot be listed, because growers are often bound to a mill.
+- **Deals:** a broker sends a request, with or without a price. The farmer accepts or rejects it. Phone numbers are shown only after acceptance.
+- **Expiry:** a listing closes after 7, 30 or 90 days, depending on how quickly the crop spoils. The farmer can renew it.
+- **Supply level:** a region is compared with its own last 30 days, after at least 7 recorded days. Before that it says "not enough data". A region without listings is never called a shortage.
+- **Old listings:** `python scripts/standardize_listings.py` shows what would change; `--apply` saves it. It has not been run on a real database.
+- State prices are from 29 December 2026 and must be updated by hand. They come from a private site, not from the government.
+- The daily total is recorded when a listing changes and once an hour while the backend runs. Days when it is not running are missing.
 
 ---
 
@@ -308,9 +320,11 @@ A module is done only when its acceptance checks pass, its automated tests pass,
 | Farmers cannot open notifications, although the document includes them | `App.js` |
 | No read/unread state, and alerts are not addressed to a user | `market_service.py` |
 | No notifications for shipments, listing interest or weather | - |
+| The fixed limits are far too low. In the Module 5 test, 14 of 15 normal listings gave a high oversupply alert. | `demand_analysis.py` |
 
 **Tasks**
 
+- [ ] 6.0 Base supply alerts on the region's own past (see Module 5), or agree on new fixed limits.
 - [ ] 6.1 Create one notification service that other modules call when something happens.
 - [ ] 6.2 Store recipient (user, role or region), type, message, link, time created and time read.
 - [ ] 6.3 Avoid repeats: update an active alert instead of creating a copy, and close it when the problem ends.
@@ -349,7 +363,6 @@ A module is done only when its acceptance checks pass, its automated tests pass,
 | The 198 training rows (the document says 56) are typed into the code with no source. Many are near-copies, which can make test scores look better than they are. | `demand_ml_service.py` |
 | Thresholds of 60–1,100 kg have no time period and look too small for whole cities | same file |
 | Z-score limits are 1, 2 and 3. The document says 1.5, 2.5 and 3.5. | `supply_history_service.py:258` |
-| Running an analysis overwrites that day's supply history with whatever the broker typed | `region_routes.py:249` |
 | Weather risk checks rain only, at the midpoint and destination. The document needs rain, wind and temperature at the source too. | `weather_risk_service.py:369` |
 | Seasonal data covers 9 crops, not 10 | `seasonal_context_service.py` |
 | Every shipment from the screen is saved under "demo", because it reads a value that is never set | `DemandAnalysis.js:115` |
@@ -367,7 +380,7 @@ A module is done only when its acceptance checks pass, its automated tests pass,
 - [ ] 7.2 Move training data to a CSV with a source for each row, and cover every crop offered on screen. Apply decision D3.
 - [ ] 7.3 Evaluate with similar rows kept together, and compare with a simple baseline. Report R², MAE and RMSE.
 - [ ] 7.4 Return "not supported" for unknown crops instead of guessing.
-- [ ] 7.5 Use the document's Z-score limits, exclude today from the historical average, and stop analyses from writing history.
+- [ ] 7.5 Use the document's Z-score limits, and exclude today from the historical average. (Analyses no longer write history since Module 5.)
 
 *7B: Ranking*
 
