@@ -60,7 +60,15 @@ async def find_active(user_id: str, location: Optional[str] = None, limit: int =
 
 async def resolve(user_id: str, scan_id: str) -> bool:
     """Mark a scan as treated. False if this user has no such scan."""
-    changes = {"active": False, "resolved_at": datetime.datetime.utcnow().isoformat()}
+    return await _change(user_id, scan_id, {"active": False, "resolved_at": datetime.datetime.utcnow().isoformat()})
+
+
+async def add_feedback(user_id: str, scan_id: str, answer: str) -> bool:
+    """What the farmer thinks of the result. Useful for checks, but not a proven diagnosis."""
+    return await _change(user_id, scan_id, {"feedback": answer, "feedback_at": datetime.datetime.utcnow().isoformat()})
+
+
+async def _change(user_id: str, scan_id: str, changes: dict) -> bool:
     found = False
     for scan in _in_memory:
         if scan["scan_id"] == scan_id and scan["user_id"] == user_id:
@@ -74,5 +82,5 @@ async def resolve(user_id: str, scan_id: str) -> bool:
     except PyMongoError as error:
         if not found:
             raise
-        logger.warning("Disease scan resolved in memory only: %s", error)
+        logger.warning("Disease scan changed in memory only: %s", error)
     return found

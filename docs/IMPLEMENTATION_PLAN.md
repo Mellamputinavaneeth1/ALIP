@@ -16,7 +16,7 @@ Every module has code, and much of it is good. The main problems are missing lin
 | 0 | Setup and shared parts | Done | The frontend builds with Node.js 26 |
 | 1 | Authentication | Done | Not tried with a real MongoDB database |
 | 2 | Crop recommendation | Done, except sourced soil data | Soil and rainfall are unsourced estimates, so results by location are weak |
-| 3 | Disease detection | Blocked | The trained model file is not in the repository. The app says so and gives no diagnosis |
+| 3 | Disease detection | In progress | A new model is being prepared. Until it is tested, the app gives no diagnosis |
 | 4 | Weather advisory | Done | Live weather and Gemini have not been tried with real keys |
 | 5 | Market operations | Done | Not tried with a real MongoDB database. Some limits still need agreement |
 | 6 | Notifications | Done | Not tried with a real MongoDB database or live weather |
@@ -41,7 +41,7 @@ A module is done only when its acceptance checks pass, its automated tests pass,
 
 | # | Decision | Recommendation | Needed before |
 |---|---|---|---|
-| D1 | Disease model. The document says MobileNetV2 with 10 classes. The code uses EfficientNet-B0 with 20 classes. | If someone still has `multicrop_model_v2.pt`, keep EfficientNet-B0 and correct the document. If not, train MobileNetV2 as the document says. | Module 3 |
+| D1 | Disease model. The document says MobileNetV2 with 10 classes. The code uses EfficientNet-B0 with 20 classes. | **Decided on 30 December 2026:** train a new EfficientNet-B0 with 20 classes, because the old model file is missing. The document will be corrected. | Module 3 |
 | D2 | Extra regional crop model (LightGBM), which the document does not mention | Keep it as a clearly labelled extra. Random Forest stays the main model. | Module 2 |
 | D3 | Demand data. No real demand figures exist in the project. | **Decided on 30 December 2026:** use a documented estimate from population and per-person consumption, labelled as an estimate everywhere. | Module 7 |
 | D4 | `frontend/alip-vite` is only the unmodified Vite starter page | Remove it. `alip-frontend` is the real app. | Phase 0 |
@@ -198,14 +198,19 @@ A module is done only when its acceptance checks pass, its automated tests pass,
 **Tasks**
 
 - [x] 3.1 **Do first:** if the model file is missing or does not load, return "service unavailable". Never predict with untrained weights.
-- [ ] 3.2 Settle D1. Store the model outside Git (for example as a GitHub Release) and check its checksum on load.
-- [ ] 3.3 If training MobileNetV2, use the document's 10 classes plus two recommended additions: *pepper bacterial spot* and *not a supported leaf*. With only "pepper healthy", a diseased pepper leaf has no correct answer.
-- [ ] 3.4 Split training, validation and test images before augmentation, and remove near-duplicates across them.
-- [ ] 3.5 Test on field photos that were never used in training. Collect at least 20 per class if possible, and report field and PlantVillage results separately.
+- [x] 3.2 Settle D1 (EfficientNet-B0, 20 classes) and check the model file's checksum on load.
+- [x] 3.3 Prepare the photos: split by leaf before augmentation, and keep look-alike photos in one part.
+- [ ] 3.4 Train the model with laboratory and field photos.
+- [ ] 3.5 Choose the limits on validation photos. Test once, and report field and laboratory results separately.
 - [x] 3.6 Return 422 with a helpful message for unclear photos. Limit file size and type.
-- [ ] 3.7 Link scans to the logged-in farmer, and remove the "show anyone's scans" fallback.
-- [ ] 3.8 Remove unsourced yield-loss figures. Add "confirm with a local agriculture officer before applying chemicals".
-- [ ] 3.9 Confirm that camera capture works on a phone browser.
+- [x] 3.7 Link scans to the logged-in farmer, and remove the "show anyone's scans" fallback (done in Module 1).
+- [x] 3.8 Correct the advice for each disease from India's official lists, also in the weather module.
+- [x] 3.9 Add the photo quality check, the crop choice, two certainty levels and separate outcomes.
+- [x] 3.10 Build the result screens with the safety list and call buttons, also for phone size.
+- [ ] 3.10b Check the camera and the call buttons on a real phone.
+- [x] 3.11 Add "Was this right?" for a farmer's own scans.
+
+**Details:** [DISEASE_DETECTION_PLAN.md](DISEASE_DETECTION_PLAN.md) describes the pipeline, the screens, the precautions, the tests and the build order.
 
 **Acceptance checks**
 

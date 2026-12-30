@@ -16,7 +16,7 @@ CROP_DISEASE_RULES = {
             "risk": "HIGH",
             "disease": "Late Blight",
             "reason": "High humidity with cool temperature is the ideal spread condition for Phytophthora infestans.",
-            "action": "Apply Metalaxyl or Cymoxanil fungicide immediately. Inspect lower leaves."
+            "action": "Get advice from an expert the same day. Stop overhead watering."
         },
         {
             "humidity_min": 80, "humidity_max": 100,
@@ -24,7 +24,7 @@ CROP_DISEASE_RULES = {
             "risk": "HIGH",
             "disease": "Early Blight & Septoria Leaf Spot",
             "reason": "Warm humid conditions accelerate Alternaria and Septoria sporulation.",
-            "action": "Apply Chlorothalonil or Mancozeb every 7 days. Remove affected lower leaves."
+            "action": "Remove affected lower leaves. Ask an expert which product is approved before you spray."
         },
         {
             "humidity_min": 70, "humidity_max": 84,
@@ -32,7 +32,7 @@ CROP_DISEASE_RULES = {
             "risk": "MEDIUM",
             "disease": "Leaf Mold",
             "reason": "Moderate humidity favors Fulvia fulva fungal growth on leaf undersides.",
-            "action": "Ensure ventilation. Monitor leaf undersides. Apply preventive fungicide if worsening."
+            "action": "Let in more air and check under the leaves. Ask an expert if it gets worse."
         },
         {
             "humidity_min": 0, "humidity_max": 60,
@@ -40,7 +40,7 @@ CROP_DISEASE_RULES = {
             "risk": "MEDIUM",
             "disease": "Spider Mites & Whitefly",
             "reason": "Hot dry weather increases pest pressure on tomato.",
-            "action": "Inspect leaf undersides for mites. Apply Abamectin or neem oil spray."
+            "action": "Look for mites under the leaves and rinse them off with water. Ask an expert which product is approved before you spray."
         },
     ],
     "potato": [
@@ -50,7 +50,7 @@ CROP_DISEASE_RULES = {
             "risk": "HIGH",
             "disease": "Late Blight",
             "reason": "Cool humid conditions are extremely favorable for Phytophthora infestans on potato.",
-            "action": "Apply Metalaxyl or Cymoxanil immediately. Destroy infected haulms if symptoms found."
+            "action": "Get advice from an expert the same day. Stop overhead watering."
         },
         {
             "humidity_min": 75, "humidity_max": 100,
@@ -58,7 +58,7 @@ CROP_DISEASE_RULES = {
             "risk": "HIGH",
             "disease": "Early Blight",
             "reason": "Warm humid conditions accelerate Alternaria solani spread on potato foliage.",
-            "action": "Apply Mancozeb or Chlorothalonil. Avoid overhead irrigation."
+            "action": "Avoid overhead watering. Ask an expert which product is approved before you spray."
         },
         {
             "humidity_min": 70, "humidity_max": 84,
@@ -66,7 +66,7 @@ CROP_DISEASE_RULES = {
             "risk": "MEDIUM",
             "disease": "Early Blight",
             "reason": "Moderate risk — monitor weekly. Disease pressure building.",
-            "action": "Scout for brown lesions with concentric rings. Apply preventive spray."
+            "action": "Look for brown spots with rings. Ask an expert which product is approved before you spray."
         },
     ],
     "corn": [
@@ -76,7 +76,7 @@ CROP_DISEASE_RULES = {
             "risk": "HIGH",
             "disease": "Common Rust & Northern Leaf Blight",
             "reason": "Warm humid conditions promote rapid urediospore germination for Puccinia and Exserohilum.",
-            "action": "Apply Propiconazole or Azoxystrobin at first sign. Avoid planting in dense rows."
+            "action": "Check the lower leaves of more plants. Ask an expert which product is approved before you spray."
         },
         {
             "humidity_min": 80, "humidity_max": 100,
@@ -84,7 +84,7 @@ CROP_DISEASE_RULES = {
             "risk": "MEDIUM",
             "disease": "Cercospora Gray Leaf Spot",
             "reason": "High humidity + warm nights create extended leaf wetness for Cercospora zeae-maydis.",
-            "action": "Apply Strobilurin-based fungicide. Use resistant varieties in future seasons."
+            "action": "We found no approved product for this disease on corn. Ask an expert first."
         },
     ],
     "pepper": [
@@ -94,7 +94,7 @@ CROP_DISEASE_RULES = {
             "risk": "HIGH",
             "disease": "Bacterial Spot",
             "reason": "High humidity with warm temperatures enables rapid Xanthomonas spread on pepper.",
-            "action": "Apply copper-based bactericide. Avoid overhead irrigation. Use disease-free seeds."
+            "action": "Avoid overhead watering and do not work among wet plants. We found no approved product for this disease on pepper."
         },
         {
             "humidity_min": 70, "humidity_max": 84,
@@ -102,7 +102,7 @@ CROP_DISEASE_RULES = {
             "risk": "MEDIUM",
             "disease": "Anthracnose",
             "reason": "Warm humid weather promotes Colletotrichum fruit rot on pepper.",
-            "action": "Remove infected fruits promptly. Apply Carbendazim or Mancozeb fungicide."
+            "action": "Remove affected fruit. Ask an expert which product is approved before you spray."
         },
     ],
 }
@@ -132,21 +132,30 @@ def crop_disease_risk(temp: float, humidity: float, crops: list[str] | None = No
     return result
 
 
-# (words in the disease name, spraying, watering, field hygiene)
+_ASK_FIRST = "Before you spray, ask an expert to confirm the disease and which product is approved"
+
+# (words in the disease name, spraying, watering, field hygiene). Product names are only
+# in disease_guide.py, where each one was checked in the government list.
 _CARE = (
-    (("late blight",), "Use a fungicide for late blight, such as one with metalaxyl or cymoxanil",
+    (("late blight",), "Get advice for late blight from an expert today",
      "Stop overhead watering and avoid wet soil.",
      "Remove and bury badly affected leaves while they are dry. Clean your tools."),
-    (("early blight",), "Use a fungicide for early blight, such as one with mancozeb or chlorothalonil",
+    (("early blight",), _ASK_FIRST,
      "Water at the base of the plants, early in the morning.",
      "Remove the lowest leaves so that soil does not splash onto them."),
-    (("bacterial",), "Use a copper-based product",
+    (("virus",), "",
+     "Water at the base of the plants.",
+     "Remove sick plants early. Wash your hands and tools."),
+    (("mites",), "First rinse the mites off with water. Ask an expert which product is approved for mites",
+     "Do not let the plants get too dry.",
+     "Look for webs and tiny moving dots under the leaves."),
+    (("bacterial",), "No product cures this disease. Ask an expert what is allowed",
      "Stop overhead watering. Water on leaves spreads the bacteria.",
      "Do not prune, tie or harvest while the plants are wet."),
-    (("rust", "blight"), "Use a fungicide for this disease, such as one with azoxystrobin or propiconazole",
+    (("rust", "blight"), _ASK_FIRST,
      "Keep drainage channels clear of standing water.",
      "Check the middle leaves every day."),
-    ((), "Use a product recommended for this disease",
+    ((), _ASK_FIRST,
      "Water at the base of the plants and keep the leaves dry.",
      "Check the rows every day and remove leaves with symptoms."),
 )
@@ -180,12 +189,11 @@ def action_plans(scans: list[dict], temp: float, humidity: float, days: list[dic
             "scan_id": scan.get("scan_id"),
             "crop": (scan.get("crop") or "").lower(),
             "disease": name,
-            "severity": scan.get("severity"),
-            "confidence": scan.get("confidence"),
+            "certainty": scan.get("certainty"),
             "created_at": scan.get("created_at"),
             "threat_level": "HIGH" if rain_day or humidity > 75 else "MODERATE",
             "weather_catalyst": reason,
-            "spray_action": f"{spray} and follow the label. {_window_text(window)}",
+            "spray_action": f"{spray}. {_window_text(window)}" if spray else "Do not spray against the virus. No chemical cures it.",
             "irrigation_action": water,
             "cultural_action": hygiene,
         })

@@ -62,6 +62,9 @@ export const predictDisease = (formData) =>
 export const getActiveDiseaseScans = (location = 'all') =>
   api.get(`/disease/active-scans/${encodeURIComponent(location)}`);
 
+export const rateDiseaseScan = (scanId, answer) =>
+  api.post(`/disease/scan/${encodeURIComponent(scanId)}/feedback`, { answer });
+
 export const resolveDiseaseScan = (scanId) =>
   api.post(`/disease/scan/${encodeURIComponent(scanId)}/resolve`);
 

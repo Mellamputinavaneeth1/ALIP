@@ -390,9 +390,9 @@ function InfectionPlan({ plan, onTreated, busy, onScan }) {
         <div className="wa-ada-title-wrap">
           <span className="wa-ada-pulse-icon" aria-hidden="true">🚨</span>
           <div>
-            <h3 className="wa-heading">{meta.icon} {meta.label}: {plan.disease}</h3>
+            <h3 className="wa-heading">{meta.icon} {meta.label}: {plan.disease.split(' - ').pop()}</h3>
             <p className="wa-ada-subtitle">
-              From your leaf scan{plan.confidence != null && ` · model confidence ${plan.confidence}%`}
+              From your leaf photo{plan.certainty && ` · ${plan.certainty === 'likely' ? 'likely' : 'possible'}, not confirmed`}
             </p>
           </div>
           <span className="wa-ada-badge">{plan.threat_level === 'HIGH' ? 'Weather helps it spread' : 'Lower weather risk'}</span>
@@ -505,7 +505,7 @@ function DiseaseTab({ risks, onScan }) {
               <div>
                 <div className="wa-crop-header">
                   <h4 className="wa-heading">{cropMeta(crop).icon} {cropMeta(crop).label}</h4>
-                  <span className={`wa-risk-tag tag-${level}`}>{item.confirmed ? 'FOUND IN SCAN' : `${item.risk} RISK`}</span>
+                  <span className={`wa-risk-tag tag-${level}`}>{item.confirmed ? 'FROM YOUR PHOTO' : `${item.risk} RISK`}</span>
                 </div>
                 {item.disease_watch && <p className="wa-text">Watch for: {item.disease_watch}</p>}
                 <p className="wa-muted">{item.reason}</p>

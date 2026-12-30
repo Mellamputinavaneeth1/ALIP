@@ -1,8 +1,9 @@
 import datetime
 import uuid
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel
 
 from middleware.auth_middleware import require_farmer
 from services import disease_scan_store
@@ -11,53 +12,43 @@ from services.disease_service import predict_disease
 router = APIRouter(prefix="/disease", tags=["Disease Detection"])
 
 
+class Feedback(BaseModel):
+    answer: Literal["yes", "no", "unknown"]
+
+
 @router.post("/predict")
 async def detect_disease(
     file: UploadFile = File(...),
+    crop: Literal["tomato", "potato", "corn", "pepper"] = Form(...),
     location: Optional[str] = Form(None, max_length=100),
     user: dict = Depends(require_farmer),
 ):
-    # Validate file type
+    """
+    Checks one leaf. "outcome" is disease, healthy, unclear, other_plant or wrong_crop.
+    The photo itself is not stored.
+    """
     if file.content_type and not file.content_type.startswith("image/"):
-        raise HTTPException(
-            status_code=400,
-            detail="Only image files are allowed"
-        )
+        raise HTTPException(status_code=400, detail="Only image files are allowed")
 
-    # Read image bytes
-    image_bytes = await file.read()
-
-    # Run prediction (with optional location for weather-aware analysis)
-    result = await predict_disease(image_bytes, location=location)
-
+    result = await predict_disease(await file.read(), crop, location)
     if not result["success"]:
-        raise HTTPException(
-            status_code=result["status_code"],
-            detail=result["error"]
-        )
+        raise HTTPException(status_code=result["status_code"], detail=result["error"])
 
-    # If a disease was diagnosed, persist the scan record for Weather Advisory integration
-    if result.get("status") == "diseased":
-        scan_id = str(uuid.uuid4())
-        scan_record = {
-            "scan_id": scan_id,
+    if result["outcome"] in ("disease", "healthy"):
+        result["scan_id"] = str(uuid.uuid4())
+        await disease_scan_store.save({
+            "scan_id": result["scan_id"],
             "user_id": str(user["_id"]),
             "location": (location or "Unknown").strip(),
-            "crop": (result.get("crop") or "").lower(),
-            "disease": result.get("disease", ""),
-            "raw_class": result.get("raw_class", ""),
-            "status": "diseased",
-            "severity": result.get("severity", "Medium"),
-            "confidence": result.get("confidence", 0),
-            "treatment": result.get("treatment", ""),
-            "prevention": result.get("prevention", ""),
+            "crop": crop,
+            "disease": result["disease"],
+            "raw_class": result["raw_class"],
+            "status": "diseased" if result["outcome"] == "disease" else "healthy",
+            "certainty": result["certainty"],
+            "model_version": result["model_version"],
             "created_at": datetime.datetime.utcnow().isoformat(),
-            "active": True
-        }
-        await disease_scan_store.save(scan_record)
-        result["scan_id"] = scan_id
-        result["persisted"] = True
-
+            "active": result["outcome"] == "disease",  # active scans appear on the weather page
+        })
     return result
 
 
@@ -74,3 +65,11 @@ async def resolve_disease_scan(scan_id: str, user: dict = Depends(require_farmer
     if not await disease_scan_store.resolve(str(user["_id"]), scan_id):
         raise HTTPException(status_code=404, detail="Scan not found")
     return {"success": True, "scan_id": scan_id, "active": False}
+
+
+@router.post("/scan/{scan_id}/feedback")
+async def rate_disease_scan(scan_id: str, feedback: Feedback, user: dict = Depends(require_farmer)):
+    """Say whether one of your own results was right."""
+    if not await disease_scan_store.add_feedback(str(user["_id"]), scan_id, feedback.answer):
+        raise HTTPException(status_code=404, detail="Scan not found")
+    return {"success": True}

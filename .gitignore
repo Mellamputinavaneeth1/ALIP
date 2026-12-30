@@ -65,3 +65,6 @@ frontend/alip-frontend/previous.js
 # Legacy model backups
 backend/models/*.legacy
 backend/models/legacy/
+
+# Images and tools for training the disease model
+ml_models/work/
