@@ -17,7 +17,7 @@ Every module has code, and much of it is good. The main problems are missing lin
 | 1 | Authentication | Backend done | The screens have not been run, because Node.js is not installed |
 | 2 | Crop recommendation | Backend done, except sourced soil data | Soil and rainfall are unsourced estimates, so results by location are weak. The screen has not been run. |
 | 3 | Disease detection | Blocked | The trained model file is not in the repository |
-| 4 | Weather advisory | Mostly done | Scores and spraying rules differ from the document |
+| 4 | Weather advisory | Backend done | The screen has not been run, and live weather and Gemini have not been tried with real keys |
 | 5 | Market operations | Partly done | Listings have no owner and little validation |
 | 6 | Notifications | Partly done | No polling, no saved history shown, no farmer access |
 | 7 | Demand analysis | Partly done | 45% of the ranking score is the same for every destination |
@@ -236,18 +236,30 @@ A module is done only when its acceptance checks pass, its automated tests pass,
 
 **Tasks**
 
-- [ ] 4.1 Build one shared weather client: `https`, timeout, retry, and a short cache. Use it in Modules 2, 3, 4 and 7.
-- [ ] 4.2 Match all scores and activity rules to the document, with the limits kept in one settings file.
-- [ ] 4.3 Add the "warning" level for spraying. Keep the best spray window as an extra.
-- [ ] 4.4 Estimate soil moisture and evapotranspiration from the available weather data and label them as estimates, or correct the document.
-- [ ] 4.5 Add optional Gemini wording for insights, with the current rules as the fallback. Gemini must not change a safety result.
-- [ ] 4.6 Show when the data was last updated and that the limits are general guidance.
+- [x] 4.1 Build one shared weather client: `https`, timeout, retry, and a short cache. Use it in Modules 2, 3, 4 and 7.
+- [x] 4.2 Match all scores and activity rules to the document, with the limits kept in one settings file.
+- [x] 4.3 Add the "warning" level for spraying. Keep the best spray window as an extra.
+- [x] 4.4 Estimate soil moisture and evapotranspiration from the available weather data and label them as estimates, or correct the document.
+- [x] 4.5 Add optional Gemini wording for insights, with the current rules as the fallback. Gemini must not change a safety result.
+- [x] 4.6 Show when the data was last updated and that the limits are general guidance.
 
 **Acceptance checks**
 
 - Tests cover values just below, at and above every documented limit.
 - When the weather service is down, the user gets a clear message within a few seconds.
 - Repeated requests for one place use the cache.
+
+**Result**
+
+- All three acceptance checks pass in the backend tests. The screen was only checked for syntax, because Node.js is not installed.
+- All limits are in `backend/config/weather_limits.py`. It marks the ones that the document does not give, such as how fast the temperature score falls and what counts as heavy rain. **These need agreement before the final report.**
+- Problems found and fixed that were not listed above:
+  - Forecast times were treated as Indian time but are in UTC, so spraying times were 5½ hours wrong.
+  - The screen ignored most of the backend results. It showed its own score, a fixed 06:00–09:00 spraying time and a fixed harvest date, and demo weather when loading failed.
+  - Crop loss percentages and confidence values had no source and were removed.
+- Added to the document's rules: spraying is also unsafe when rain is expected in the next 3 hours.
+- Evaporation uses the Hargreaves formula from FAO-56. Past rain and soil sensors are not available, so soil water is only an estimate for the next 24 hours.
+- Shipment weather (Module 7) now uses the shared client too. Its scoring is unchanged.
 
 ---
 

@@ -30,7 +30,7 @@
 .wa-sky-hero {
   position: relative;
   width: 100%;
-  height: 380px;
+  min-height: 380px;
   overflow: hidden;
   background: linear-gradient(180deg, #091325 0%, #0e1e38 55%, #142848 85%, #193156 100%);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
@@ -46,8 +46,9 @@
 }
 
 .wa-sky-content {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  min-height: 380px;
+  box-sizing: border-box;
   z-index: 2;
   display: flex;
   flex-direction: column;
@@ -702,6 +703,44 @@
   font-size: 0.85rem;
   border: none;
   cursor: pointer;
+}
+
+/* ─── Text, place form and charts ──────────────────────────────────── */
+.wa-heading { margin: 0; font-size: 1rem; font-weight: 700; color: #ffffff; }
+.wa-text { margin: 6px 0 0; font-size: 0.85rem; line-height: 1.55; color: #cbd5e1; }
+.wa-muted { margin: 6px 0 0; font-size: 0.75rem; line-height: 1.5; color: #94a3b8; }
+.wa-figure { margin: 6px 0 0; font-size: 1.4rem; font-weight: 800; color: #ffffff; }
+ul.wa-text { padding-left: 18px; }
+.wa-info-card, .wa-chart-card { padding: 20px 24px; }
+.wa-chart-card .wa-heading + div { margin-bottom: 20px; }
+.wa-chart-tooltip {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #0b1526;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #cbd5e1;
+  font-size: 0.75rem;
+}
+.wa-chart-tooltip strong { color: #ffffff; font-size: 0.9rem; }
+.wa-place-form { pointer-events: auto; display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.wa-place-input {
+  flex: 1 1 160px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(8, 18, 36, 0.6);
+  color: #ffffff;
+}
+.wa-bucket-label { text-transform: capitalize; }
+.tag-caution {
+  font-size: 0.68rem;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(245, 158, 11, 0.15);
+  color: #fcd34d;
+  border: 1px solid rgba(245, 158, 11, 0.25);
 }
 
 /* ─── Responsive Media Queries ─────────────────────────────────────── */

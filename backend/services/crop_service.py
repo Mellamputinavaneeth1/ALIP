@@ -148,7 +148,7 @@ async def recommend_crop(location: str, season: str) -> dict:
                        "guide. Use the Soil Test tab if you have your own values.")
     notices.append("Soil and rainfall are regional estimates, not measurements from your field.")
 
-    weather = await get_weather(f"{place.label}, IN")
+    weather = await get_weather(f"{place.label}, {place.state.title()}" if place.name and place.state else place.label)
     if weather["success"]:
         temperature = float(weather["weather"]["temperature"])
         humidity = float(weather["weather"]["humidity"])
