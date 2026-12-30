@@ -14,20 +14,12 @@ from bson import ObjectId
 from datetime import datetime, timedelta
 from typing import Optional
 
+from data.crops import DEFAULT_TRUCK_TYPE, TRANSPORT_RATES
+
 # ---------------------------------------------------------------------------
 # Collection
 # ---------------------------------------------------------------------------
 shipment_log_collection = db["shipment_log"]
-
-# ---------------------------------------------------------------------------
-# Transport rate configuration
-# ---------------------------------------------------------------------------
-TRANSPORT_RATES: dict = {
-    "small":  {"label": "Small (< 3 tonnes)",  "rate_per_km": 25.0},
-    "medium": {"label": "Medium (3-10 tonnes)", "rate_per_km": 35.0},
-    "large":  {"label": "Large (> 10 tonnes)",  "rate_per_km": 50.0},
-}
-DEFAULT_TRUCK_TYPE: str = "medium"
 
 VALID_STATUSES: set = {"pending", "in_transit", "delivered", "cancelled"}
 

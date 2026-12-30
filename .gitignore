@@ -16,7 +16,6 @@ node_modules/
 frontend/alip-frontend/node_modules/
 frontend/alip-frontend/build/
 frontend/alip-frontend/.cache/
-frontend/alip-vite/node_modules/
 
 # Large dataset archives and raw training data
 ml_models/*.zip

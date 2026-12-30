@@ -34,9 +34,9 @@ supply_history_collection = db["supply_history"]
 
 
 # ---------------------------------------------------------------------------
-# Index creation (called once at module load via startup event)
+# Index creation (called once when the app starts, see main.py)
 # ---------------------------------------------------------------------------
-async def _create_indexes() -> None:
+async def create_indexes() -> None:
     """Create a compound unique index on (region, crop, date).
 
     This ensures one document per region+crop+day and makes

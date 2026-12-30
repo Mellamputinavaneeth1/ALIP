@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_BASE = 'http://127.0.0.1:8000';
+const API_BASE = process.env.REACT_APP_API_URL || 'http://127.0.0.1:8000';
 
 const api = axios.create({
   baseURL: API_BASE,
@@ -69,6 +69,12 @@ export const getDemandAnalysis = (region) =>
 
 export const getMarketSummary = () =>
   api.get('/market/summary');
+
+export const getRegions = () =>
+  api.get('/market/regions/all');
+
+export const getCrops = () =>
+  api.get('/market/crops/all');
 
 // ─── Enhanced Demand Analysis APIs ─────────────────────────
 export const getFullDemandAnalysis = (region, crop, supplyKg, params = {}) =>

@@ -1,4 +1,13 @@
 """Test both undersupply and oversupply scenarios."""
+import os
+import sys
+from pathlib import Path
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+FIELD_IMAGES = BACKEND_DIR.parent / "ml_models" / "real_field_images"
+sys.path.insert(0, str(BACKEND_DIR))
+os.chdir(BACKEND_DIR)
+
 import asyncio, sys
 sys.path.insert(0, ".")
 from services.market_ranking_service import rank_destinations

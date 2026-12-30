@@ -1,4 +1,5 @@
 from fastapi import APIRouter
+from data.crops import CROPS
 from services.demand_ml_service import predict_dynamic_threshold
 from services.region_service import get_region_info
 from services.region_service import (
@@ -58,6 +59,11 @@ async def all_regions():
         "regions": get_all_regions(),
         "total":   len(get_all_regions())
     }
+
+# Get all crops that can be traded
+@router.get("/crops/all")
+async def all_crops():
+    return {"success": True, "crops": list(CROPS), "total": len(CROPS)}
 
 # Get single region info
 @router.get("/regions/info/{region}")

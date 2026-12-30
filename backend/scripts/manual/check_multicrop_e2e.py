@@ -11,6 +11,15 @@ Tests:
 
 import os
 import sys
+from pathlib import Path
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+FIELD_IMAGES = BACKEND_DIR.parent / "ml_models" / "real_field_images"
+sys.path.insert(0, str(BACKEND_DIR))
+os.chdir(BACKEND_DIR)
+
+import os
+import sys
 import io
 from PIL import Image
 from fastapi.testclient import TestClient
@@ -30,7 +39,7 @@ def test_class_names_count():
     assert "background_other" in CLASS_NAMES
 
 async def test_predict_disease_corn():
-    img_path = r"D:\ALIP-TOTAL\ALIP\ml_models\real_field_images\corn_rust-1.jpg"
+    img_path = str(FIELD_IMAGES / "corn_rust-1.jpg")
     with open(img_path, "rb") as f:
         img_bytes = f.read()
 
@@ -46,7 +55,7 @@ async def test_predict_disease_corn():
     assert "Corn" in res["detailed_report"]
 
 async def test_predict_disease_potato():
-    img_path = r"D:\ALIP-TOTAL\ALIP\ml_models\real_field_images\potato_early_blight-2.jpg"
+    img_path = str(FIELD_IMAGES / "potato_early_blight-2.jpg")
     with open(img_path, "rb") as f:
         img_bytes = f.read()
 
@@ -59,7 +68,7 @@ async def test_predict_disease_potato():
     assert "Potato" in res["detailed_report"]
 
 async def test_predict_disease_healthy_tomato():
-    img_path = r"D:\ALIP-TOTAL\ALIP\ml_models\real_field_images\healthy_tomato-2.jpg"
+    img_path = str(FIELD_IMAGES / "healthy_tomato-2.jpg")
     with open(img_path, "rb") as f:
         img_bytes = f.read()
 
@@ -95,7 +104,7 @@ def test_fallback_templates_all_crops():
 
 async def test_predict_disease_unsupported_rejection():
     # Apple leaf from PlantVillage
-    apple_folder = r"D:\ALIP-TOTAL\ALIP\ml_models\PlantVillage-Dataset-master\raw\color\Apple___healthy"
+    apple_folder = str(BACKEND_DIR.parent / "ml_models/PlantVillage-Dataset-master/raw/color/Apple___healthy")
     apple_files = [os.path.join(apple_folder, f) for f in os.listdir(apple_folder) if f.endswith((".jpg", ".JPG"))]
     with open(apple_files[0], "rb") as f:
         img_bytes = f.read()
@@ -122,7 +131,7 @@ async def test_predict_disease_rgba_image():
 
 def test_fastapi_endpoint_corn():
     client = TestClient(app)
-    img_path = r"D:\ALIP-TOTAL\ALIP\ml_models\real_field_images\corn_rust-1.jpg"
+    img_path = str(FIELD_IMAGES / "corn_rust-1.jpg")
     with open(img_path, "rb") as f:
         files = {"file": ("corn_rust-1.jpg", f, "image/jpeg")}
         response = client.post("/disease/predict", files=files)

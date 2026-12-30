@@ -4,6 +4,15 @@ Tests disease detection on real-world field images
 Run: python test_real_images.py
 """
 
+import os
+import sys
+from pathlib import Path
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+FIELD_IMAGES = BACKEND_DIR.parent / "ml_models" / "real_field_images"
+sys.path.insert(0, str(BACKEND_DIR))
+os.chdir(BACKEND_DIR)
+
 import requests
 import os
 import json
@@ -13,7 +22,7 @@ import numpy as np
 from pathlib import Path
 
 BASE_URL   = "http://127.0.0.1:8000"
-IMAGE_DIR  = r"D:\ALIP-TOTAL\ALIP\ml_models\real_field_images"
+IMAGE_DIR  = str(FIELD_IMAGES)
 OUTPUT_DIR = "journal_figures"
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 

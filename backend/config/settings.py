@@ -1,0 +1,72 @@
+"""Reads and checks all required settings once, when the app starts."""
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+MIN_SECRET_LENGTH = 32
+
+load_dotenv(BACKEND_DIR / ".env")
+
+
+class SettingsError(RuntimeError):
+    """Raised when backend/.env is missing or has invalid values."""
+
+
+@dataclass(frozen=True)
+class Settings:
+    storage_mode: str
+    mongodb_url: str
+    database_name: str
+    secret_key: str
+    algorithm: str
+    access_token_expire_minutes: int
+    local_data_dir: Path
+
+    @property
+    def uses_local_storage(self) -> bool:
+        return self.storage_mode == "local"
+
+
+def load_settings(env=os.environ) -> Settings:
+    def get(name: str, default: str = "") -> str:
+        return (env.get(name) or default).strip()
+
+    problems = []
+
+    storage_mode = get("STORAGE_MODE", "mongo").lower()
+    if storage_mode not in ("mongo", "local"):
+        problems.append("STORAGE_MODE must be 'mongo' or 'local'")
+    if storage_mode == "mongo":
+        for name in ("MONGODB_URL", "DATABASE_NAME"):
+            if not get(name):
+                problems.append(f"{name} is missing (or set STORAGE_MODE=local for development)")
+
+    if len(get("SECRET_KEY")) < MIN_SECRET_LENGTH:
+        problems.append(f"SECRET_KEY must have at least {MIN_SECRET_LENGTH} characters")
+
+    minutes = get("ACCESS_TOKEN_EXPIRE_MINUTES", "30")
+    if not minutes.isdigit() or int(minutes) == 0:
+        problems.append("ACCESS_TOKEN_EXPIRE_MINUTES must be a whole number above 0")
+
+    if problems:
+        raise SettingsError(
+            "ALIP cannot start. Fix these in backend/.env (see .env.example):\n  - "
+            + "\n  - ".join(problems)
+        )
+
+    return Settings(
+        storage_mode=storage_mode,
+        mongodb_url=get("MONGODB_URL"),
+        database_name=get("DATABASE_NAME"),
+        secret_key=get("SECRET_KEY"),
+        algorithm=get("ALGORITHM", "HS256"),
+        access_token_expire_minutes=int(minutes),
+        local_data_dir=Path(get("LOCAL_DATA_DIR") or BACKEND_DIR / "data"),
+    )
+
+
+settings = load_settings()

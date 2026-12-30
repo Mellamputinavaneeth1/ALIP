@@ -13,25 +13,14 @@ import httpx
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 
+from data.crops import PERISHABILITY_TIERS
+
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
 
 OWM_API_KEY: str = os.getenv("WEATHER_API_KEY", "")
 OWM_FORECAST_URL: str = "https://api.openweathermap.org/data/2.5/forecast"
-
-# ---------------------------------------------------------------------------
-# Perishability tiers  (shared with urgency_service)
-#   Tier 1 – highly perishable   (tomato, sugarcane, banana)
-#   Tier 2 – moderately durable  (maize, groundnut, potato, onion)
-#   Tier 3 – storable            (rice, wheat, cotton, soybean)
-# ---------------------------------------------------------------------------
-
-PERISHABILITY_TIERS: Dict[str, int] = {
-    "tomato": 1, "sugarcane": 1, "banana": 1,
-    "maize": 2, "groundnut": 2, "potato": 2, "onion": 2,
-    "rice": 3, "wheat": 3, "cotton": 3, "soybean": 3,
-}
 
 
 # ═══════════════════════════════════════════════════════════════════════════
