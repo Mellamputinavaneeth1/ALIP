@@ -7,20 +7,11 @@ perishability to adjust scores and provides natural-language timing
 recommendations (e.g. "Send TODAY — rain arrives tomorrow").
 """
 
-import os
-import math
-import httpx
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Dict, List, Optional
 
 from data.crops import PERISHABILITY_TIERS
-
-# ---------------------------------------------------------------------------
-# Configuration
-# ---------------------------------------------------------------------------
-
-OWM_API_KEY: str = os.getenv("WEATHER_API_KEY", "")
-OWM_FORECAST_URL: str = "https://api.openweathermap.org/data/2.5/forecast"
+from services import weather_client
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -73,52 +64,21 @@ async def fetch_forecast(lat: float, lng: float) -> list:
     Returns:
         List of forecast entry dicts.  Empty list on any API / network error.
     """
-    if not OWM_API_KEY:
-        print("[weather_risk] WARNING: WEATHER_API_KEY not set — returning empty forecast")
-        return []
-
-    params = {
-        "lat": lat,
-        "lon": lng,
-        "appid": OWM_API_KEY,
-        "units": "metric",
-    }
-
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            response = await client.get(OWM_FORECAST_URL, params=params)
-            response.raise_for_status()
-            data = response.json()
-
-        entries: List[Dict] = []
-        for item in data.get("list", []):
-            entry = {
-                "dt": datetime.utcfromtimestamp(item["dt"]),
-                "temp": item.get("main", {}).get("temp", 0.0),
-                "rain_mm": item.get("rain", {}).get("3h", 0.0),
-                "description": (
-                    item.get("weather", [{}])[0].get("description", "unknown")
-                    if item.get("weather")
-                    else "unknown"
-                ),
-                "wind_speed": item.get("wind", {}).get("speed", 0.0),
-            }
-            entries.append(entry)
-
-        return entries
-
-    except httpx.HTTPStatusError as exc:
-        print(
-            f"[weather_risk] OWM API HTTP error {exc.response.status_code}: "
-            f"{exc.response.text[:200]}"
-        )
+        reading = await weather_client.forecast(lat, lng)
+    except weather_client.WeatherError:
         return []
-    except httpx.RequestError as exc:
-        print(f"[weather_risk] OWM request error: {type(exc).__name__}")
-        return []
-    except Exception as exc:
-        print(f"[weather_risk] Unexpected error fetching forecast: {type(exc).__name__}")
-        return []
+
+    return [
+        {
+            "dt": datetime.utcfromtimestamp(item["dt"]),
+            "temp": item["main"]["temp"],
+            "rain_mm": item.get("rain", {}).get("3h", 0.0),
+            "description": (item.get("weather") or [{}])[0].get("description", "unknown"),
+            "wind_speed": item["wind"]["speed"],
+        }
+        for item in reading.data["list"]
+    ]
 
 
 # ═══════════════════════════════════════════════════════════════════════════

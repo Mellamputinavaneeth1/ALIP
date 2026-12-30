@@ -1,49 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useAuth } from '../context/AuthContext';
-import { getWeatherDashboard, resolveDiseaseScan, getActiveDiseaseScans } from '../services/api';
+import { getErrorMessage, getWeatherDashboard, resolveDiseaseScan } from '../services/api';
 import './WeatherAdvisory.css';
 
-// ─── WMO Weather Code Map ──────────────────────────────────────────────────
-const WMO = {
-  0: 'Clear sky', 1: 'Mainly clear', 2: 'Partly cloudy', 3: 'Overcast',
-  45: 'Fog', 48: 'Depositing fog', 51: 'Light drizzle', 53: 'Drizzle',
-  55: 'Dense drizzle', 61: 'Light rain', 63: 'Rain', 65: 'Heavy rain',
-  71: 'Light snow', 73: 'Snow', 75: 'Heavy snow',
-  80: 'Rain showers', 81: 'Rain showers', 82: 'Heavy showers',
-  95: 'Thunderstorm', 96: 'Thunderstorm', 99: 'Severe thunderstorm',
-};
-
-const FALLBACK_HOURLY = [
-  { time: 'Now', temp: 31, code: 2, rain: 0 },
-  { time: '9:00 pm', temp: 30, code: 2, rain: 0 },
-  { time: '10:00 pm', temp: 29, code: 95, rain: 1.2 },
-  { time: '11:00 pm', temp: 29, code: 95, rain: 0.8 },
-  { time: '12:00 am', temp: 28, code: 80, rain: 0.2 },
-  { time: '01:00 am', temp: 27, code: 61, rain: 0.4 },
-  { time: '02:00 am', temp: 27, code: 61, rain: 0.1 },
-  { time: '03:00 am', temp: 26, code: 3, rain: 0 },
-  { time: '04:00 am', temp: 26, code: 3, rain: 0 },
-  { time: '05:00 am', temp: 26, code: 1, rain: 0 },
-  { time: '06:00 am', temp: 27, code: 0, rain: 0, spraySafe: true },
-  { time: '07:00 am', temp: 28, code: 0, rain: 0, spraySafe: true },
-  { time: '08:00 am', temp: 29, code: 0, rain: 0, spraySafe: true },
-  { time: '09:00 am', temp: 31, code: 1, rain: 0 },
-];
-
-const FALLBACK = {
-  temp: 31, feels: 33, humidity: 72, wind: 8, rain: 0,
-  visibility: 10, uv: 6, code: 2, condition: 'Partly cloudy',
-  sunrise: '05:58 AM', sunset: '06:14 PM', source: 'demo',
-  hourly: FALLBACK_HOURLY,
-  forecast: [
-    { day: '18 Sept Today',    high: 38, low: 27, code: 95, rain: 0.0 },
-    { day: '19 Sept Tomorrow', high: 36, low: 26, code: 2,  rain: 1.2 },
-    { day: '20 Sept Sat',      high: 33, low: 26, code: 65, rain: 8.4 },
-    { day: '21 Sept Sun',      high: 34, low: 26, code: 2,  rain: 2.1 },
-    { day: '22 Sept Mon',      high: 35, low: 27, code: 0,  rain: 0.0 },
-  ],
-};
+// All scores and advice come from the backend. This screen only displays them.
 
 const CROP_META = {
   tomato: { label: 'Tomato', icon: '🍅' },
@@ -51,136 +13,33 @@ const CROP_META = {
   corn:   { label: 'Corn', icon: '🌽' },
   pepper: { label: 'Pepper / Chilli', icon: '🌶️' },
 };
+const cropMeta = crop => CROP_META[crop] || { label: crop || 'Crop', icon: '🌱' };
 
-// ─── Helpers ───────────────────────────────────────────────────────────────
-const weatherGlyph = code => {
-  if ([95, 96, 99].includes(code)) return '⛈️';
-  if ([61, 63, 65, 80, 81, 82].includes(code)) return '🌧️';
-  if ([51, 53, 55].includes(code)) return '🌦️';
-  if ([45, 48].includes(code)) return '🌫️';
-  if ([2, 3].includes(code)) return '⛅';
-  if (code === 1) return '🌤️';
-  return '☀️';
+const GLYPHS = { Clear: '☀️', Clouds: '⛅', Rain: '🌧️', Drizzle: '🌦️', Thunderstorm: '⛈️', Snow: '❄️' };
+const weatherGlyph = group => GLYPHS[group] || '🌫️';
+const WET_GROUPS = ['Rain', 'Drizzle', 'Thunderstorm'];
+const isWet = now => Boolean(now) && (now.rainfall > 0 || WET_GROUPS.includes(now.condition_group));
+
+const SCORE_LEVELS = {
+  good:     { label: 'Good', color: '#34d399' },
+  warning:  { label: 'Fair', color: '#fbbf24' },
+  critical: { label: 'Poor', color: '#f87171' },
+};
+const SCORE_NAMES = {
+  temperature: 'Temperature', humidity: 'Humidity', wind: 'Wind', rainfall: 'Rainfall',
+  environmental_risk: 'Weather stress', field_conditions: 'Field conditions',
+};
+const STATUS = {
+  safe:    { label: 'Safe', icon: '✓', style: 'safe' },
+  warning: { label: 'Caution', icon: '!', style: 'warn' },
+  unsafe:  { label: 'Unsafe', icon: '✕', style: 'unsafe' },
 };
 
-// ─── Score calculation ─────────────────────────────────────────────────────
-function calculateScore(wx) {
-  let s = 96;
-  s -= Math.abs(wx.temp - 28) * 2.0;
-  s -= Math.abs(wx.humidity - 65) * 0.4;
-  s -= wx.wind * 1.4;
-  s -= wx.rain * 10;
-  if ([95, 96, 99].includes(wx.code)) s -= 18;
-  return Math.max(25, Math.min(98, Math.round(s)));
-}
+const INDIA = { timeZone: 'Asia/Kolkata' };
+const formatTime = iso => new Date(iso).toLocaleTimeString('en-IN', { ...INDIA, hour: 'numeric', minute: '2-digit' });
+const formatDay = iso => new Date(iso).toLocaleDateString('en-IN', { ...INDIA, weekday: 'short', day: 'numeric', month: 'short' });
+const formatWindow = w => (w.available ? `${formatDay(w.start)}, ${formatTime(w.start)} – ${formatTime(w.end)}` : 'None in the next 48 hours');
 
-// ─── Operations builder ────────────────────────────────────────────────────
-function buildOperations(wx, apiOps) {
-  const storm  = [95, 96, 99].includes(wx.code);
-  const wet    = wx.rain > 0.4;
-  const windy  = wx.wind > 16;
-  const sprayWindow = apiOps?.spraying?.window || (storm || windy || wet ? 'No safe window today' : '06:00 AM – 09:00 AM');
-  const sprayStatus = storm || windy || wet ? 'unsafe' : 'safe';
-
-  return [
-    {
-      name: 'Pesticide Spraying',
-      status: sprayStatus,
-      note: sprayStatus === 'unsafe'
-        ? 'High wind or active rainfall risks pesticide wash-off and chemical drift.'
-        : 'Optimal early morning window with dry foliage and minimal drift risk.',
-      window: sprayWindow,
-    },
-    {
-      name: 'Irrigation',
-      status: wx.rain > 1 ? 'warn' : 'safe',
-      note: wx.rain > 1
-        ? 'Rainfall detected. Pause scheduled irrigation to avoid root zone saturation.'
-        : 'Normal soil moisture. Irrigate early morning as per crop development stage.',
-      window: wx.rain > 1 ? 'Skip today — recheck evening' : '05:00 AM – 07:00 AM',
-    },
-    {
-      name: 'Fertilizer Application',
-      status: wet ? 'unsafe' : wx.humidity > 85 ? 'warn' : 'safe',
-      note: wet
-        ? 'Soil leaching risk is high due to moisture runoff.'
-        : wx.humidity > 85
-          ? 'High humidity may slow granular breakdown; ensure light soil incorporation.'
-          : 'Good granular uptake conditions. Apply fertilizer before Saturday rainfall.',
-      window: wet ? 'Delay 24 hours' : '07:00 AM – 10:00 AM',
-    },
-    {
-      name: 'Harvesting',
-      status: wx.rain > 0.5 || wx.humidity > 86 ? 'warn' : 'safe',
-      note: wx.rain > 0.5 || wx.humidity > 86
-        ? 'Rain forecast Saturday. Safe harvest window opens Monday (3 consecutive dry days).'
-        : 'Field dry enough for routine picking. Crate immediately in shaded shed.',
-      window: wx.rain > 0.5 ? 'Opens Mon, 22 Sep' : '07:00 AM – 12:00 PM',
-    },
-  ];
-}
-
-// ─── Disease risk builder ──────────────────────────────────────────────────
-function buildDiseaseRisk(wx, dashRisk) {
-  const DEFAULT_CROPS = ['tomato', 'potato', 'corn', 'pepper'];
-  const crops = dashRisk ? Object.keys(dashRisk) : DEFAULT_CROPS;
-
-  return crops.map(crop => {
-    if (dashRisk?.[crop]) return { crop, ...dashRisk[crop] };
-    const h = wx.humidity, t = wx.temp;
-    let risk = 'LOW', disease = 'No active threat', reason = 'Current conditions within safe range.', action = 'Routine scouting only.';
-    if (crop === 'tomato' || crop === 'potato') {
-      if (h > 80 && t >= 16 && t <= 28) {
-        risk = 'HIGH'; disease = 'Early Blight & Septoria Spot';
-        reason = 'Warm humid nights accelerate Alternaria and Septoria sporulation on lower leaves.';
-        action = 'Apply Mancozeb or Chlorothalonil every 7 days. Remove affected lower foliage.';
-      } else if (h > 70) {
-        risk = 'MEDIUM'; disease = 'Early Blight';
-        reason = 'Moderate relative humidity sustains Alternaria spore viability.';
-        action = 'Scout from base upward. Improve row airflow and ensure field drainage.';
-      }
-    }
-    if (crop === 'corn') {
-      if (h > 78) {
-        risk = 'MEDIUM'; disease = 'Common Rust';
-        reason = 'Extended leaf wetness enables urediospore germ-tube penetration.';
-        action = 'Monitor pustule count on mid-canopy leaves. Spray Azoxystrobin if >5% coverage.';
-      }
-    }
-    if (crop === 'pepper') {
-      if (h > 80) {
-        risk = 'MEDIUM'; disease = 'Bacterial Spot (Xanthomonas)';
-        reason = 'Splashing raindrops and persistent humidity accelerate bacterial spread across rows.';
-        action = 'Apply copper-based bactericide before forecast rain. Avoid overhead sprinkler watering.';
-      }
-    }
-    return { crop, risk, disease_watch: disease, reason, action };
-  });
-}
-
-// ─── Activity Calendar Builder ─────────────────────────────────────────────
-function buildCalendar(forecast) {
-  return forecast.map((day, i) => {
-    const wet = day.rain > 0.5;
-    const heavy = day.rain > 3.0;
-    const rating = heavy ? 'Poor' : day.rain > 0 ? 'Moderate' : 'Optimal';
-    return {
-      ...day,
-      rating,
-      morning: heavy ? [] : wet ? ['Scouting'] : ['Spray Safe', 'Irrigate', 'Field Check'],
-      afternoon: heavy ? [] : wet ? [] : ['Fertilize', i >= 2 ? 'Harvest' : 'Scouting'],
-      evening: heavy ? ['Check Drainage'] : wet ? ['Equipment Check'] : ['Drip Irrigation', i >= 2 ? 'Dispatch Mandi' : 'Record Keeping'],
-      avoidMorning: heavy ? ['Avoid Spray', 'Skip Fert'] : [],
-      avoidAfternoon: heavy ? ['Skip Harvest', 'Skip Fert'] : wet ? ['Avoid Spray'] : [],
-      avoidEvening: [],
-    };
-  });
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// ANIMATED SKY CANVAS COMPONENT
-// Luminous Moon/Sun, Parallax Volumetric Clouds, Stars, and Tree Silhouettes
-// ═══════════════════════════════════════════════════════════════════════════
 function WeatherCanvas({ wx, isNightMode }) {
   const canvasRef = useRef(null);
   const wxRef = useRef(wx);
@@ -239,9 +98,8 @@ function WeatherCanvas({ wx, isNightMode }) {
       if (!parent) return;
       const W = parent.clientWidth;
       const H = parent.clientHeight;
-      const wxNow = wxRef.current || FALLBACK;
+      const isRain = isWet(wxRef.current);
       const isNight = nightRef.current;
-      const isRain = wxNow.rain > 0.4 || [61, 63, 65, 80, 81, 82, 95, 96, 99].includes(wxNow.code);
 
       ctx.clearRect(0, 0, W, H);
 
@@ -372,7 +230,7 @@ function WeatherCanvas({ wx, isNightMode }) {
       ctx.fillStyle = isNight ? '#081729' : '#1d5a2b';
       ctx.beginPath();
       ctx.moveTo(0, horizonY + 25);
-      for (let x = 0; x <= W; x += 40) {
+      for (let x = 0; x < W + 40; x += 40) {
         ctx.lineTo(x, horizonY + 25 + Math.sin(x / 140) * 14);
       }
       ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
@@ -381,7 +239,7 @@ function WeatherCanvas({ wx, isNightMode }) {
       ctx.fillStyle = isNight ? '#050f1d' : '#13401d';
       ctx.beginPath();
       ctx.moveTo(0, horizonY + 45);
-      for (let x = 0; x <= W; x += 35) {
+      for (let x = 0; x < W + 35; x += 35) {
         ctx.lineTo(x, horizonY + 45 + Math.cos(x / 110) * 10);
       }
       ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
@@ -428,708 +286,466 @@ function WeatherCanvas({ wx, isNightMode }) {
   return <canvas className="wa-sky-canvas" ref={canvasRef} aria-hidden="true" />;
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// MAIN WEATHER ADVISORY COMPONENT
-// ═══════════════════════════════════════════════════════════════════════════
-export default function WeatherAdvisory() {
-  const navigate = useNavigate();
-  const { user } = useAuth();
-  const [weather, setWeather] = useState(FALLBACK);
-  const [dashData, setDashData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('disease');
-  const [locationLabel, setLocationLabel] = useState('');
-  const [locationReady, setLocationReady] = useState(false);
-  const [activeScans, setActiveScans] = useState([]);
-  const [resolvingId, setResolvingId] = useState(null);
+// ─── Charts ────────────────────────────────────────────────────────────────
+const AXIS = { tick: { fill: '#94a3b8', fontSize: 11 }, axisLine: false, tickLine: false };
 
-  // Check if current IST time is night (between 6:30 PM and 6:00 AM)
-  const isNight = useMemo(() => {
-    const hr = Number(new Intl.DateTimeFormat('en-IN', {
-      timeZone: 'Asia/Kolkata', hour: 'numeric', hour12: false,
-    }).format(new Date()));
-    return hr < 6 || hr >= 18;
-  }, []);
-
-  useEffect(() => {
-    if (user?.location) {
-      setLocationLabel(user.location);
-      setLocationReady(true);
-    } else {
-      setLocationLabel('');
-      setLocationReady(true);
-    }
-  }, [user]);
-
-  // Fetch Open-Meteo Weather with Hourly Forecast
-  useEffect(() => {
-    if (!locationReady || !locationLabel) return;
-    let ignore = false;
-    setLoading(true);
-
-    async function load() {
-      try {
-        const geoRes = await fetch(
-          `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(locationLabel)}&count=1&language=en&format=json`
-        );
-        const geoData = await geoRes.json();
-        const place = geoData?.results?.[0];
-        if (!place) throw new Error('Location not found');
-
-        const omRes = await fetch(
-          `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}` +
-          `&current=temperature_2m,relative_humidity_2m,precipitation,weathercode,windspeed_10m,apparent_temperature,uv_index` +
-          `&hourly=temperature_2m,weathercode,precipitation` +
-          `&daily=sunrise,sunset,temperature_2m_max,temperature_2m_min,weathercode,precipitation_sum,relative_humidity_2m_max` +
-          `&timezone=Asia%2FKolkata&forecast_days=5`
-        );
-        const omData = await omRes.json();
-        if (!omData.current || !omData.daily) throw new Error('Incomplete data');
-
-        const cur = omData.current;
-        const daily = omData.daily;
-        const hourlyRaw = omData.hourly;
-
-        // Process hourly next 12 hours
-        const hourlyItems = [];
-        if (hourlyRaw && hourlyRaw.time) {
-          const nowHourIdx = new Date().getHours();
-          for (let i = nowHourIdx; i < Math.min(nowHourIdx + 12, hourlyRaw.time.length); i++) {
-            const dateObj = new Date(hourlyRaw.time[i]);
-            const timeStr = i === nowHourIdx ? 'Now' : dateObj.toLocaleTimeString('en-IN', { hour: 'numeric', hour12: true });
-            const hrNum = dateObj.getHours();
-            hourlyItems.push({
-              time: timeStr,
-              temp: Math.round(hourlyRaw.temperature_2m[i]),
-              code: hourlyRaw.weathercode[i],
-              rain: hourlyRaw.precipitation[i] || 0,
-              spraySafe: hrNum >= 6 && hrNum <= 9 && (hourlyRaw.precipitation[i] || 0) === 0,
-            });
-          }
-        }
-
-        const forecast = daily.time.map((date, i) => {
-          const dObj = new Date(date);
-          const dayName = i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : new Intl.DateTimeFormat('en-IN', { weekday: 'short' }).format(dObj);
-          const dateStr = `${dObj.getDate()} ${new Intl.DateTimeFormat('en-IN', { month: 'short' }).format(dObj)} ${dayName}`;
-          return {
-            day: dateStr,
-            high: Math.round(daily.temperature_2m_max[i]),
-            low: Math.round(daily.temperature_2m_min[i]),
-            code: daily.weathercode[i],
-            rain: daily.precipitation_sum[i] || 0,
-            humidity: daily.relative_humidity_2m_max?.[i] || 70,
-          };
-        });
-
-        const sunrise = new Date(daily.sunrise[0]).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
-        const sunset = new Date(daily.sunset[0]).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
-
-        if (!ignore) {
-          setWeather({
-            temp: Math.round(cur.temperature_2m),
-            feels: Math.round(cur.apparent_temperature),
-            humidity: Math.round(cur.relative_humidity_2m),
-            wind: Math.round(cur.windspeed_10m),
-            rain: Number(cur.precipitation || 0),
-            uv: Math.round(cur.uv_index || 0),
-            code: cur.weathercode,
-            condition: WMO[cur.weathercode] || 'Partly cloudy',
-            sunrise, sunset,
-            hourly: hourlyItems.length ? hourlyItems : FALLBACK_HOURLY,
-            forecast,
-            source: 'live',
-            location: `${place.name}, ${place.admin1 || place.country_code?.toUpperCase() || 'IN'}`,
-          });
-        }
-      } catch {
-        if (!ignore) setWeather({ ...FALLBACK });
-      } finally {
-        if (!ignore) setLoading(false);
-      }
-    }
-
-    load();
-    return () => { ignore = true; };
-  }, [locationLabel, locationReady]);
-
-  // Load active disease scans from localStorage & backend
-  useEffect(() => {
-    let localScans = [];
-    try {
-      const stored = localStorage.getItem('alip_active_disease_scans');
-      if (stored) localScans = JSON.parse(stored);
-    } catch (e) {
-      console.warn('Failed reading local scans:', e);
-    }
-    if (localScans.length) setActiveScans(localScans);
-
-    if (locationLabel) {
-      getActiveDiseaseScans(locationLabel)
-        .then(res => {
-          if (res?.data?.success && res.data.scans?.length) {
-            // Merge with local scans without duplicates
-            const serverScans = res.data.scans;
-            const merged = [...serverScans];
-            localScans.forEach(ls => {
-              if (!merged.some(ms => ms.crop === ls.crop && ms.disease === ls.disease)) {
-                merged.push(ls);
-              }
-            });
-            setActiveScans(merged);
-          }
-        })
-        .catch(err => console.warn('Active scans fetch failed:', err.message));
-    }
-  }, [locationLabel]);
-
-  // Fetch Backend Agro Dashboard
-  useEffect(() => {
-    if (!locationLabel) return;
-    let ignore = false;
-    async function loadDash() {
-      try {
-        const res = await getWeatherDashboard(locationLabel);
-        if (!ignore && res?.data?.success) {
-          setDashData(res.data);
-          if (res.data.diagnosed_disease_action_plan?.length) {
-            // Incorporate into active plans
-            setActiveScans(prev => {
-              const updated = [...prev];
-              res.data.diagnosed_disease_action_plan.forEach(ap => {
-                const idx = updated.findIndex(s => s.crop === ap.crop);
-                if (idx >= 0) {
-                  updated[idx] = { ...updated[idx], ...ap };
-                } else {
-                  updated.push(ap);
-                }
-              });
-              return updated;
-            });
-          }
-        }
-      } catch (e) {
-        console.warn('Dashboard fetch failed:', e.message);
-      }
-    }
-    loadDash();
-    return () => { ignore = true; };
-  }, [locationLabel]);
-
-  // Handle Mark Disease as Treated
-  const handleResolveScan = async (scanId, crop) => {
-    setResolvingId(scanId);
-    try {
-      if (scanId && !scanId.startsWith('local_')) {
-        await resolveDiseaseScan(scanId);
-      }
-    } catch (e) {
-      console.warn('Server resolve failed:', e.message);
-    }
-    // Update state & localStorage
-    setActiveScans(prev => prev.filter(s => s.scan_id !== scanId && s.crop !== crop));
-    try {
-      const stored = JSON.parse(localStorage.getItem('alip_active_disease_scans') || '[]');
-      const filtered = stored.filter(s => s.scan_id !== scanId && s.crop !== crop);
-      localStorage.setItem('alip_active_disease_scans', JSON.stringify(filtered));
-    } catch (e) {}
-    setResolvingId(null);
-  };
-
-  const score = useMemo(() => calculateScore(weather), [weather]);
-  const operations = useMemo(() => buildOperations(weather, dashData?.operations), [weather, dashData]);
-  const diseaseRisk = useMemo(() => buildDiseaseRisk(weather, dashData?.crop_disease_risk), [weather, dashData]);
-
-  // Synthesize dynamic weather action plans for active scans
-  const activeActionPlans = useMemo(() => {
-    if (!activeScans || !activeScans.length) return [];
-    const upcomingRain = (weather.forecast || []).find(d => (d.rain || 0) > 1.0);
-    const rainDay = upcomingRain ? upcomingRain.day : 'Saturday';
-    const rainMm = upcomingRain ? upcomingRain.rain : '8.4';
-    const sprayWindowStr = operations[0]?.window || '06:00 AM – 09:00 AM';
-
-    return activeScans.map(scan => {
-      const crop = (scan.crop || 'tomato').toLowerCase();
-      const disease = scan.disease || 'Leaf Infection';
-      const dLower = disease.toLowerCase();
-      let threatLevel = 'CRITICAL';
-      let catalyst = '';
-      let sprayAction = '';
-      let irrAction = '';
-      let cultAction = '';
-      let lossSaved = '';
-
-      if (dLower.includes('late') || dLower.includes('blight')) {
-        threatLevel = 'CRITICAL';
-        catalyst = `Incoming rain (${rainMm} mm on ${rainDay}) + ${weather.humidity}% humidity will trigger rapid zoospore germination and canopy splash dispersal.`;
-        sprayAction = `Apply systemic penetrant fungicide (Metalaxyl-M or Cymoxanil) during tomorrow morning's window (${sprayWindowStr}) BEFORE rain starts. Absorbs within 2 hours and prevents rain wash-off.`;
-        irrAction = 'Shut off all irrigation immediately. Heavy soil moisture combined with rain will cause rapid stem and tuber/fruit rot.';
-        cultAction = 'Rogue out and destroy infected lower leaves immediately while canopy is dry today. Disinfect tools.';
-        lossSaved = 'Prevents 40% – 60% total crop yield loss by halting zoospore canopy invasion.';
-      } else if (dLower.includes('bacterial') || dLower.includes('spot')) {
-        threatLevel = 'CRITICAL SPLASH WARNING';
-        catalyst = `Wind-driven rain on ${rainDay} mechanically injects Xanthomonas bacteria into leaf stomata and micro-wounds.`;
-        sprayAction = `Apply copper hydroxide / copper oxychloride bactericide before rain commences during ${sprayWindowStr}.`;
-        irrAction = 'Cease overhead sprinklers completely. Use drip lines only.';
-        cultAction = 'STRICT: Do not prune, tie, or harvest plants while foliage is wet.';
-        lossSaved = 'Prevents severe fruit spot scarring and 30% – 50% market rejection.';
-      } else {
-        threatLevel = 'HIGH SPREAD RISK';
-        catalyst = `Warm temperatures (${weather.temp}°C) and ${weather.humidity}% humidity accelerate spore sporulation across rows.`;
-        sprayAction = `Apply recommended fungicide during morning spray window (${sprayWindowStr}).`;
-        irrAction = 'Water at plant base only in early morning. Avoid wetting foliage.';
-        cultAction = 'Prune bottom 10-12 inches of foliage to stop soil-splash reinfection.';
-        lossSaved = 'Prevents 25% – 40% defoliation and crop loss.';
-      }
-
-      return {
-        scan_id: scan.scan_id,
-        crop,
-        disease,
-        threatLevel,
-        catalyst,
-        sprayAction,
-        irrAction,
-        cultAction,
-        lossSaved,
-        confidence: scan.confidence || 88,
-        createdAt: scan.timestamp || scan.created_at || 'Recently diagnosed',
-      };
-    });
-  }, [activeScans, weather, operations]);
-  const calendar = useMemo(() => buildCalendar(weather.forecast || FALLBACK.forecast), [weather]);
-
-  const scoreColor = score >= 72 ? '#34d399' : score >= 48 ? '#fbbf24' : '#f87171';
-  const scoreLabel = score >= 72 ? 'Good' : score >= 48 ? 'Moderate' : 'Caution';
-
-  const rainfallTotal = (weather.forecast || []).reduce((s, d) => s + (d.rain || 0), 0).toFixed(1);
-  const minTemp = Math.min(...(weather.forecast || []).map(f => f.low));
-  const maxTemp = Math.max(...(weather.forecast || []).map(f => f.high));
-
-  // No Location View
-  if (locationReady && !locationLabel) {
-    return (
-      <div className="wa-page-root">
-        <div className="wa-sky-hero">
-          <WeatherCanvas wx={FALLBACK} isNightMode={isNight} />
-        </div>
-        <div className="wa-no-loc-overlay">
-          <div className="wa-navy-card wa-no-loc-card">
-            <span style={{ fontSize: 44 }}>📍</span>
-            <h2 className="text-xl font-bold text-white mt-2">Location Not Set</h2>
-            <p className="text-sm text-slate-300 mt-2 leading-relaxed">
-              Please configure your farm village or district in Profile Settings to unlock live localized agro-weather intelligence.
-            </p>
-            <button className="wa-action-btn mt-5" onClick={() => navigate('/profile')}>
-              Go to Profile Settings →
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
+function ChartTooltip({ active, payload, unit }) {
+  if (!active || !payload?.length) return null;
+  const point = payload[0].payload;
   return (
-    <div className="wa-page-root">
+    <div className="wa-chart-tooltip">
+      <strong>{payload[0].value} {unit}</strong>
+      <span>{point.name}</span>
+    </div>
+  );
+}
 
-      {/* ══════════════════════════════════════════════════════════════════════
-           1. APART LIVING SKY VIEWPORT (Screenshot 2 Translation)
-           Moon/Sun, Parallax Clouds, Stars, Ridge Silhouettes & Big Temp
-      ═══════════════════════════════════════════════════════════════════════ */}
-      <div className="wa-sky-hero">
-        <WeatherCanvas wx={weather} isNightMode={isNight} />
+function ForecastCharts({ slots }) {
+  const points = slots.map(slot => ({
+    name: `${formatDay(slot.end)}, ${formatTime(slot.end)}`,
+    temp: Math.round(slot.temp * 10) / 10,
+    rain: Math.round(slot.rainfall * 10) / 10,
+  }));
+  // One label per day, at its first point
+  const ticks = points
+    .filter((point, i) => i === 0 || formatDay(slots[i].end) !== formatDay(slots[i - 1].end))
+    .map(point => point.name);
+  const xAxis = <XAxis dataKey="name" ticks={ticks} interval={0} {...AXIS} tickFormatter={name => name.split(',')[0]} />;
+  const grid = <CartesianGrid vertical={false} stroke="rgba(255,255,255,0.08)" />;
+  return (
+    <div className="wa-navy-card wa-chart-card">
+      <h3 className="wa-heading">Temperature (°C)</h3>
+      <ResponsiveContainer width="100%" height={160}>
+        <LineChart data={points} margin={{ top: 10, right: 8, left: -20, bottom: 0 }}>
+          {grid}{xAxis}
+          <YAxis {...AXIS} domain={['dataMin - 2', 'dataMax + 2']} allowDecimals={false} />
+          <Tooltip content={<ChartTooltip unit="°C" />} cursor={{ stroke: '#94a3b8', strokeWidth: 1 }} />
+          <Line dataKey="temp" type="linear" stroke="#e76624" strokeWidth={2} dot={false} isAnimationActive={false} />
+        </LineChart>
+      </ResponsiveContainer>
 
-        <div className="wa-sky-content">
-          {/* Top Bar: Location & Data Published status */}
-          <div className="wa-sky-topbar">
-            <div>
-              <div className="wa-loc-row">
-                <svg className="wa-pin-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
-                </svg>
-                <h1 className="wa-loc-title">{weather.location || locationLabel}</h1>
-              </div>
-              <p className="wa-loc-sub">
-                Live forecast data published {loading ? 'just now' : '10 mins ago'} · {weather.source === 'live' ? 'Open-Meteo Agro Grid' : 'Demo Mode'}
-              </p>
-            </div>
+      <h3 className="wa-heading">Rain in each 3 hours (mm)</h3>
+      <ResponsiveContainer width="100%" height={140}>
+        <BarChart data={points} margin={{ top: 10, right: 8, left: -20, bottom: 0 }}>
+          {grid}{xAxis}
+          <YAxis {...AXIS} domain={[0, max => Math.max(2, Math.ceil(max))]} />
+          <Tooltip content={<ChartTooltip unit="mm" />} cursor={{ fill: 'rgba(255,255,255,0.06)' }} />
+          <Bar dataKey="rain" fill="#338ced" maxBarSize={24} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
 
-            <button
-              className="wa-nav-back-btn"
-              onClick={() => navigate('/farmer')}
-              title="Return to Farmer Dashboard"
-            >
-              ← Back to Portal
-            </button>
+// ─── Cards ─────────────────────────────────────────────────────────────────
+function StatusBadge({ status }) {
+  const { label, icon, style } = STATUS[status];
+  return <span className={`wa-status-badge badge-${style}`}>{icon} {label}</span>;
+}
+
+function Alerts({ items }) {
+  if (!items.length) return null;
+  return (
+    <div className="wa-stack-gap" role="alert">
+      {items.map(alert => (
+        <div key={alert.title} className="wa-navy-card wa-warning-banner">
+          <span aria-hidden="true">{alert.type === 'danger' ? '🚨' : '⚠️'}</span>
+          <div>
+            <h3 className="wa-heading">{alert.title}</h3>
+            <p className="wa-text">{alert.message} {alert.action}</p>
           </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
-          {/* Center Hero: Giant 31° & Condition matching Screenshot 2 */}
-          <div className="wa-hero-center">
-            <div className="wa-hero-temp">{weather.temp}°</div>
-            <p className="wa-hero-cond">{weather.condition}</p>
-            <p className="wa-hero-meta">
-              Low {minTemp}° / High {maxTemp}° &nbsp;·&nbsp;
-              <span style={{ color: scoreColor, fontWeight: 700 }}>Farm Readiness: {score} – {scoreLabel}</span>
+function HourlyCard({ slots }) {
+  return (
+    <div className="wa-hourly-card wa-navy-card">
+      <div className="wa-card-header">
+        <span className="wa-card-title">Next 24 hours</span>
+        <span className="wa-muted">Time shows the end of each 3-hour period</span>
+      </div>
+      <div className="wa-hourly-scroll">
+        {slots.slice(0, 8).map(slot => (
+          <div key={slot.end} className={`wa-hourly-item ${slot.spraying === 'safe' ? 'spray-safe' : ''}`}>
+            <span className="wa-hourly-time">{formatTime(slot.end)}</span>
+            <span className="wa-hourly-glyph" title={slot.condition}>{weatherGlyph(slot.condition_group)}</span>
+            <span className="wa-hourly-temp">{Math.round(slot.temp)}°</span>
+            <span className="wa-hourly-rain">{slot.rainfall.toFixed(1)} mm</span>
+            <span className="wa-hourly-rain">{slot.spraying === 'safe' ? 'Can spray' : ''}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function InfectionPlan({ plan, onTreated, busy, onScan }) {
+  const meta = cropMeta(plan.crop);
+  return (
+    <div className="wa-navy-card wa-active-disease-alert">
+      <div className="wa-ada-header">
+        <div className="wa-ada-title-wrap">
+          <span className="wa-ada-pulse-icon" aria-hidden="true">🚨</span>
+          <div>
+            <h3 className="wa-heading">{meta.icon} {meta.label}: {plan.disease}</h3>
+            <p className="wa-ada-subtitle">
+              From your leaf scan{plan.confidence != null && ` · model confidence ${plan.confidence}%`}
             </p>
           </div>
+          <span className="wa-ada-badge">{plan.threat_level === 'HIGH' ? 'Weather helps it spread' : 'Lower weather risk'}</span>
+        </div>
+        <button className="wa-ada-resolve-btn" onClick={onTreated} disabled={busy}>
+          {busy ? 'Updating…' : 'Mark as treated ✓'}
+        </button>
+      </div>
+      <div className="wa-ada-catalyst-box"><p className="wa-ada-catalyst-text">{plan.weather_catalyst}</p></div>
+      <div className="wa-ada-actions-grid">
+        {[['Spraying', 'spray', plan.spray_action], ['Watering', 'irr', plan.irrigation_action], ['Field care', 'cult', plan.cultural_action]].map(([title, tag, text]) => (
+          <div key={title} className="wa-ada-action-card">
+            <div className={`wa-ada-action-tag tag-${tag}`}>{title}</div>
+            <p className="wa-ada-action-desc">{text}</p>
+          </div>
+        ))}
+      </div>
+      <div className="wa-ada-footer">
+        <button className="wa-ada-rescan-link" onClick={onScan}>Scan another leaf →</button>
+      </div>
+    </div>
+  );
+}
 
-          <div className="wa-hero-bottom-spacer" />
+function ScoreCard({ data }) {
+  const level = SCORE_LEVELS[data.farm_score_status];
+  return (
+    <div className="wa-navy-card wa-readiness-card">
+      <div className="wa-readiness-top">
+        <div className="wa-readiness-left">
+          <div className="wa-leaf-badge">🍃</div>
+          <div>
+            <h3 className="wa-heading">Farm score</h3>
+            <p className="wa-text" style={{ color: level.color }}>{level.label} weather for farm work</p>
+          </div>
+        </div>
+        <div className="wa-arc-wrap">
+          <svg className="wa-arc-svg" viewBox="0 0 80 80" aria-hidden="true">
+            <circle cx="40" cy="40" r="32" stroke="rgba(255,255,255,0.08)" strokeWidth="6" fill="none" />
+            <circle cx="40" cy="40" r="32" stroke={level.color} strokeWidth="6" fill="none"
+              strokeLinecap="round" strokeDasharray={`${(data.farm_score / 100) * 201} 201`} />
+          </svg>
+          <span className="wa-arc-text">{data.farm_score}</span>
         </div>
       </div>
-
-      {/* ══════════════════════════════════════════════════════════════════════
-           2. 24-HOUR HOURLY FORECAST SLIDER (Screenshot 2 Card 2)
-      ═══════════════════════════════════════════════════════════════════════ */}
-      <div className="wa-content-wrapper">
-        <div className="wa-hourly-card wa-navy-card">
-          <div className="wa-card-header">
-            <span className="wa-card-title">24-Hour Forecast & Spray Window</span>
-            <span className="wa-spray-indicator">
-              Optimal Spraying Window: 06:00 AM – 09:00 AM
-            </span>
+      <div className="wa-readiness-bars">
+        {Object.entries(data.farm_score_breakdown).map(([name, part]) => (
+          <div key={name} className="wa-sub-bar-box">
+            <div className="wa-sub-bar-labels"><span>{SCORE_NAMES[name]}</span><span>{part.score}/100</span></div>
+            <div className="wa-track">
+              <div className="wa-fill" style={{ width: `${part.score}%`, background: SCORE_LEVELS[part.status].color }} />
+            </div>
+            <p className="wa-muted">{part.detail}</p>
           </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
-          <div className="wa-hourly-scroll">
-            {(weather.hourly || FALLBACK_HOURLY).map((h, idx) => (
-              <div key={idx} className={`wa-hourly-item ${h.spraySafe ? 'spray-safe' : ''}`}>
-                <span className="wa-hourly-time">{h.time}</span>
-                <span className="wa-hourly-glyph">{weatherGlyph(h.code)}</span>
-                <span className="wa-hourly-temp">{h.temp}°</span>
-                <span className="wa-hourly-rain">{h.spraySafe ? 'Spray Safe' : `${h.rain} mm`}</span>
+function FieldCard({ field }) {
+  const amount = `${field.water_balance_mm > 0 ? '+' : ''}${field.water_balance_mm} mm`;
+  return (
+    <div className="wa-navy-card wa-info-card">
+      <h3 className="wa-heading">Soil water, next 24 hours (estimate)</h3>
+      <p className="wa-figure">{amount}</p>
+      <p className="wa-text">{field.detail}</p>
+      <p className="wa-muted">
+        Rain {field.rain_24h_mm} mm minus estimated evaporation {field.evapotranspiration_mm} mm. This is not a soil measurement.
+      </p>
+    </div>
+  );
+}
+
+function OutlookCard({ data }) {
+  const harvest = data.best_harvest_window;
+  return (
+    <div className="wa-navy-card wa-multiday-card">
+      <div className="wa-card-header">
+        <span className="wa-card-title">5-day forecast</span>
+        <span className="wa-muted">{data.rain_total_mm} mm of rain in total</span>
+      </div>
+      <div className="wa-multiday-list">
+        {data.forecast.map(day => (
+          <div key={day.date} className="wa-multiday-row">
+            <span className="wa-day-name">{formatDay(day.date)}</span>
+            <span className="wa-day-glyph" title={day.condition}>{weatherGlyph(day.condition_group)}</span>
+            <span className="wa-day-rain">{day.rainfall.toFixed(1)} mm</span>
+            <span className="wa-day-temps">{Math.round(day.temp_min)}° / {Math.round(day.temp_max)}°</span>
+          </div>
+        ))}
+      </div>
+      <p className="wa-text">
+        Dry days for harvesting: {harvest.available ? `${harvest.dry_days} days from ${formatDay(harvest.start_date)}` : harvest.reason}
+      </p>
+    </div>
+  );
+}
+
+// ─── Tabs ──────────────────────────────────────────────────────────────────
+function DiseaseTab({ risks, onScan }) {
+  return (
+    <div className="wa-stack-gap">
+      <p className="wa-muted">What the weather favours today. It does not mean your crop has the disease.</p>
+      <div className="wa-crops-grid">
+        {Object.entries(risks).map(([crop, item]) => {
+          const level = item.risk === 'CONFIRMED' ? 'high' : item.risk.toLowerCase();
+          return (
+            <div key={crop} className={`wa-navy-card wa-crop-card risk-${level}`}>
+              <div>
+                <div className="wa-crop-header">
+                  <h4 className="wa-heading">{cropMeta(crop).icon} {cropMeta(crop).label}</h4>
+                  <span className={`wa-risk-tag tag-${level}`}>{item.confirmed ? 'FOUND IN SCAN' : `${item.risk} RISK`}</span>
+                </div>
+                {item.disease_watch && <p className="wa-text">Watch for: {item.disease_watch}</p>}
+                <p className="wa-muted">{item.reason}</p>
+                <div className="wa-crop-action-box">{item.action}</div>
+              </div>
+              <button className="wa-scan-action-btn" onClick={onScan}>Scan a leaf →</button>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function OperationsTab({ data }) {
+  return (
+    <div className="wa-stack-gap">
+      <div className="wa-navy-card wa-spray-hero">
+        <div>
+          <h3 className="wa-heading">Next safe time to spray</h3>
+          <p className="wa-figure">{formatWindow(data.best_spray_window)}</p>
+          <p className="wa-text">{data.best_spray_window.reason}</p>
+        </div>
+      </div>
+      <p className="wa-muted">Conditions now:</p>
+      {Object.entries(data.operations).map(([name, op]) => (
+        <div key={name} className="wa-navy-card wa-op-row">
+          <div>
+            <h4 className="wa-heading">{op.label}</h4>
+            <p className="wa-text">{op.explanation}</p>
+          </div>
+          <StatusBadge status={op.status} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function CalendarTab({ days }) {
+  return (
+    <div className="wa-stack-gap">
+      <p className="wa-muted">
+        ✓ suitable, ! take care, ✕ avoid. Activities are left out when the forecast does not reach far enough to judge them.
+      </p>
+      {days.map(day => (
+        <div key={day.date} className={`wa-navy-card wa-cal-card cal-${day.day_rating}`}>
+          <div className="wa-cal-header">
+            <span className="wa-heading">{formatDay(day.date)} · {weatherGlyph(day.condition_group)} {day.rainfall > 0 ? `${day.rainfall} mm` : 'Dry'}</span>
+            <span className={`wa-rating-chip chip-${day.day_rating}`}>{{ optimal: 'Good', moderate: 'Mixed', poor: 'Poor' }[day.day_rating]}</span>
+          </div>
+          <div className="wa-cal-buckets">
+            {Object.entries(day.schedule).map(([period, plan]) => (
+              <div key={period} className="wa-bucket">
+                <p className="wa-bucket-label">{period}</p>
+                <div className="wa-bucket-tags">
+                  {plan.recommended.map(name => <span key={name} className="tag-ok">✓ {name}</span>)}
+                  {plan.caution.map(name => <span key={name} className="tag-caution">! {name}</span>)}
+                  {plan.avoid.map(name => <span key={name} className="tag-avoid">✕ {name}</span>)}
+                </div>
               </div>
             ))}
           </div>
         </div>
+      ))}
+    </div>
+  );
+}
 
-        {/* ══════════════════════════════════════════════════════════════════════
-             2.5. ACTIVE CONFIRMED INFECTION & WEATHER ACTION PLAN (Cross-Module)
-        ═══════════════════════════════════════════════════════════════════════ */}
-        {activeActionPlans.length > 0 && (
-          <div className="wa-active-infection-section">
-            {activeActionPlans.map((plan, pIdx) => {
-              const meta = CROP_META[plan.crop] || { label: plan.crop, icon: '🌱' };
-              return (
-                <div key={pIdx} className="wa-navy-card wa-active-disease-alert">
-                  <div className="wa-ada-header">
-                    <div className="wa-ada-title-wrap">
-                      <span className="wa-ada-pulse-icon">🚨</span>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h3 className="text-base font-bold text-white flex items-center gap-1.5">
-                            <span>{meta.icon}</span> Active Farm Infection: {plan.disease}
-                          </h3>
-                          <span className="wa-ada-badge">{plan.threatLevel}</span>
-                        </div>
-                        <p className="wa-ada-subtitle">
-                          Confirmed diagnosis linked from Disease Detection Module · {plan.confidence}% confidence
-                        </p>
-                      </div>
-                    </div>
+function Message({ icon, title, text, children }) {
+  return (
+    <div className="wa-no-loc-overlay">
+      <div className="wa-navy-card wa-no-loc-card" role="status">
+        <span style={{ fontSize: 44 }} aria-hidden="true">{icon}</span>
+        <h2 className="wa-heading">{title}</h2>
+        <p className="wa-text">{text}</p>
+        {children}
+      </div>
+    </div>
+  );
+}
 
-                    <button
-                      className="wa-ada-resolve-btn"
-                      onClick={() => handleResolveScan(plan.scan_id, plan.crop)}
-                      disabled={resolvingId === plan.scan_id}
-                    >
-                      {resolvingId === plan.scan_id ? 'Updating…' : 'Mark as Treated ✓'}
-                    </button>
-                  </div>
+const TABS = [
+  { id: 'operations', label: '🚜 Farm work' },
+  { id: 'calendar', label: '📅 Plan' },
+  { id: 'disease', label: '🐛 Disease risk' },
+  { id: 'charts', label: '📈 Charts' },
+];
 
-                  {/* Weather Impact Catalyst */}
-                  <div className="wa-ada-catalyst-box">
-                    <strong className="text-amber-300 flex items-center gap-1">
-                      <span>⚠️</span> Weather Impact on Pathogen:
-                    </strong>
-                    <p className="wa-ada-catalyst-text">{plan.catalyst}</p>
-                  </div>
+// ─── Page ──────────────────────────────────────────────────────────────────
+export default function WeatherAdvisory() {
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const [place, setPlace] = useState(user?.location || '');
+  const [draft, setDraft] = useState(place);
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState('operations');
+  const [busyScan, setBusyScan] = useState(null);
+  const latestRequest = useRef(0);
 
-                  {/* 3 Timed Action Directives */}
-                  <div className="wa-ada-actions-grid">
-                    <div className="wa-ada-action-card">
-                      <div className="wa-ada-action-tag tag-spray">1. Timed Chemical Action</div>
-                      <p className="wa-ada-action-desc">{plan.sprayAction}</p>
-                    </div>
+  const load = useCallback(async () => {
+    if (!place) return;
+    const request = ++latestRequest.current;
+    setLoading(true);
+    setError('');
+    try {
+      const reply = await getWeatherDashboard(place);
+      if (request === latestRequest.current) setData(reply.data);
+    } catch (err) {
+      if (request !== latestRequest.current) return;
+      setData(null); // never leave old advice on the screen as if it were current
+      setError(getErrorMessage(err, 'The weather could not be loaded. Please try again.'));
+    }
+    setLoading(false);
+  }, [place]);
 
-                    <div className="wa-ada-action-card">
-                      <div className="wa-ada-action-tag tag-irr">2. Irrigation Directive</div>
-                      <p className="wa-ada-action-desc">{plan.irrAction}</p>
-                    </div>
+  useEffect(() => { load(); }, [load]);
 
-                    <div className="wa-ada-action-card">
-                      <div className="wa-ada-action-tag tag-cult">3. Field Sanitation</div>
-                      <p className="wa-ada-action-desc">{plan.cultAction}</p>
-                    </div>
-                  </div>
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { ...INDIA, hour: 'numeric', hour12: false }).format(new Date()));
+  const isNight = hour < 6 || hour >= 18;
+  const openScan = () => navigate('/disease');
 
-                  {/* Estimated Loss Prevention Footnote */}
-                  <div className="wa-ada-footer">
-                    <span className="wa-ada-loss-saved">
-                      🛡️ <strong>Crop Loss Prevention:</strong> {plan.lossSaved}
-                    </span>
-                    <button
-                      className="wa-ada-rescan-link"
-                      onClick={() => navigate('/farmer/disease-detection')}
-                    >
-                      Scan Follow-up Leaf →
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+  const markTreated = async scanId => {
+    setBusyScan(scanId);
+    try {
+      await resolveDiseaseScan(scanId);
+      await load();
+    } catch (err) {
+      setError(getErrorMessage(err, 'The scan could not be updated. Please try again.'));
+    }
+    setBusyScan(null);
+  };
+
+  const changePlace = event => {
+    event.preventDefault();
+    if (draft.trim().length < 2) return;
+    if (draft.trim() === place) load();
+    else setPlace(draft.trim());
+  };
+  const placeForm = (
+    <form className="wa-place-form" onSubmit={changePlace}>
+      <input className="wa-place-input" value={draft} onChange={e => setDraft(e.target.value)}
+        aria-label="City or district" placeholder="City or district" maxLength={100} />
+      <button className="wa-nav-back-btn" type="submit" disabled={loading}>{loading ? 'Loading…' : 'Show weather'}</button>
+    </form>
+  );
+
+  if (!data) {
+    return (
+      <div className="wa-page-root">
+        <div className="wa-sky-hero"><WeatherCanvas wx={null} isNightMode={isNight} /></div>
+        {loading && <Message icon="⏳" title="Loading the weather" text={place} />}
+        {!loading && error && (
+          <Message icon="⚠️" title="No weather data" text={error}>
+            {placeForm}
+            <button className="wa-nav-back-btn" onClick={() => navigate('/farmer')}>← Back</button>
+          </Message>
         )}
+        {!loading && !error && (
+          <Message icon="📍" title="Where is your farm?" text="Enter your city or district to see weather advice.">{placeForm}</Message>
+        )}
+      </div>
+    );
+  }
 
-        {/* ══════════════════════════════════════════════════════════════════════
-             3. PC DESKTOP 2-COLUMN GRID (Agro Cards & Intelligence)
-        ═══════════════════════════════════════════════════════════════════════ */}
-        <div className="wa-main-grid">
-
-          {/* ── LEFT COLUMN: Screenshot 2 Weather Cards ── */}
-          <div className="wa-grid-left">
-
-            {/* Farm Readiness Card (Matching the 65 Moderate Card in Screenshot 2) */}
-            <div className="wa-navy-card wa-readiness-card">
-              <div className="wa-readiness-top">
-                <div className="wa-readiness-left">
-                  <div className="wa-leaf-badge">🍃</div>
-                  <div>
-                    <h3 className="text-base font-bold text-white">Farm Readiness</h3>
-                    <p className="text-xs font-semibold" style={{ color: scoreColor }}>{scoreLabel} agricultural conditions</p>
-                  </div>
-                </div>
-
-                {/* Circular Gauge Arc (Exact Screenshot 2 styling) */}
-                <div className="wa-arc-wrap">
-                  <svg className="wa-arc-svg" viewBox="0 0 80 80">
-                    <circle cx="40" cy="40" r="32" stroke="rgba(255,255,255,0.08)" strokeWidth="6" fill="none" />
-                    <circle
-                      cx="40" cy="40" r="32"
-                      stroke={scoreColor} strokeWidth="6" fill="none"
-                      strokeLinecap="round"
-                      strokeDasharray={`${(score / 100) * 165} 201`}
-                    />
-                  </svg>
-                  <span className="wa-arc-text">{score}</span>
-                </div>
-              </div>
-
-              <p className="wa-readiness-desc">
-                Field microclimate is acceptable for routine field operations. Wind speed is {weather.wind} km/h with dry canopy support for foliar sprays.
-              </p>
-
-              <div className="wa-readiness-bars">
-                <div className="wa-sub-bar-box">
-                  <div className="wa-sub-bar-labels">
-                    <span>Spray Drift</span>
-                    <span style={{ color: '#34d399' }}>Low ({weather.wind} km/h)</span>
-                  </div>
-                  <div className="wa-track"><div className="wa-fill" style={{ width: '82%', background: '#34d399' }}></div></div>
-                </div>
-                <div className="wa-sub-bar-box">
-                  <div className="wa-sub-bar-labels">
-                    <span>Soil Moisture</span>
-                    <span style={{ color: '#fbbf24' }}>Normal ({weather.humidity}%)</span>
-                  </div>
-                  <div className="wa-track"><div className="wa-fill" style={{ width: '58%', background: '#fbbf24' }}></div></div>
-                </div>
-              </div>
+  const now = data.current;
+  const level = SCORE_LEVELS[data.farm_score_status];
+  return (
+    <div className="wa-page-root">
+      <div className="wa-sky-hero">
+        <WeatherCanvas key="loaded" wx={now} isNightMode={isNight} />
+        <div className="wa-sky-content">
+          <div className="wa-sky-topbar">
+            <div>
+              <h1 className="wa-loc-title">{data.location}</h1>
+              <p className="wa-loc-sub">Updated {formatDay(data.updated_at)}, {formatTime(data.updated_at)} · OpenWeatherMap</p>
+              {placeForm}
             </div>
-
-            {/* Multi-day Forecast Card (Exact Screenshot 2 Card 3) */}
-            <div className="wa-navy-card wa-multiday-card">
-              <div className="wa-card-header mb-3">
-                <span className="wa-card-title">Multi-day forecast</span>
-                <span className="text-xs text-slate-400">5-Day Outlook</span>
-              </div>
-
-              <div className="wa-multiday-list">
-                {(weather.forecast || FALLBACK.forecast).map((day, idx) => (
-                  <div key={idx} className="wa-multiday-row">
-                    <span className="wa-day-name">{day.day}</span>
-                    <span className="wa-day-glyph">{weatherGlyph(day.code)}</span>
-                    <span className="wa-day-rain">{day.rain > 0 ? `${day.rain} mm` : '0.0 mm'}</span>
-                    <span className="wa-day-temps">{day.low}° / {day.high}°</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* 5-Day Rainfall Accumulation Card */}
-            <div className="wa-navy-card wa-rain-card">
-              <div>
-                <p className="wa-card-title">5-Day Rain Accumulation</p>
-                <p className="text-3xl font-black text-white mt-1">{rainfallTotal} mm</p>
-                <p className="text-xs text-slate-300 mt-1">
-                  Soil Status: <strong style={{ color: rainfallTotal > 15 ? '#fbbf24' : '#34d399' }}>Adequately Moist</strong>
-                </p>
-              </div>
-              <div className="wa-harvest-box">
-                <span className="text-[10px] uppercase font-bold text-slate-400">Dry Harvest Window</span>
-                <p className="text-xs font-bold text-emerald-300 mt-0.5">Opens Mon, 22 Sep</p>
-                <span className="text-[10px] text-slate-400">3 Consecutive Dry Days</span>
-              </div>
-            </div>
-
+            <button className="wa-nav-back-btn" onClick={() => navigate('/farmer')}>← Back</button>
           </div>
-
-          {/* ── RIGHT COLUMN: Agro-Intelligence Tabs ── */}
-          <div className="wa-grid-right">
-
-            {/* Navigation Tab Bar */}
-            <div className="wa-navy-card wa-tab-bar">
-              <div className="wa-tab-buttons">
-                <button
-                  className={`wa-tab-pill ${activeTab === 'disease' ? 'active' : ''}`}
-                  onClick={() => setActiveTab('disease')}
-                >
-                  🐛 Crop Disease Risk
-                </button>
-                <button
-                  className={`wa-tab-pill ${activeTab === 'operations' ? 'active' : ''}`}
-                  onClick={() => setActiveTab('operations')}
-                >
-                  🚜 Farm Operations
-                </button>
-                <button
-                  className={`wa-tab-pill ${activeTab === 'calendar' ? 'active' : ''}`}
-                  onClick={() => setActiveTab('calendar')}
-                >
-                  📅 Activity Calendar
-                </button>
-              </div>
-              <span className="wa-tab-meta">4 Crops Analyzed</span>
-            </div>
-
-            {/* ═══ TAB 1: DISEASE RISK ═══ */}
-            {activeTab === 'disease' && (
-              <div className="wa-stack-gap">
-                {/* Infection Window Banner */}
-                <div className="wa-navy-card wa-warning-banner">
-                  <span className="text-xl">⚠️</span>
-                  <div>
-                    <h4 className="text-sm font-bold text-amber-300">Elevated Fungal Spore Pressure</h4>
-                    <p className="text-xs text-slate-300 mt-0.5 leading-relaxed">
-                      Night humidity ({weather.humidity}%) and warm temperatures ({weather.temp}°C) create favorable leaf-surface germination conditions for Solanaceous fungal pathogens.
-                    </p>
-                  </div>
-                </div>
-
-                {/* 4 Crop Cards Grid */}
-                <div className="wa-crops-grid">
-                  {diseaseRisk.map(({ crop, risk, disease_watch, reason, action }) => {
-                    const meta = CROP_META[crop] || { label: crop, icon: '🌱' };
-                    return (
-                      <div key={crop} className={`wa-navy-card wa-crop-card risk-${(risk || 'low').toLowerCase()}`}>
-                        <div>
-                          <div className="wa-crop-header">
-                            <h4 className="text-base font-bold text-white flex items-center gap-2">
-                              <span>{meta.icon}</span> {meta.label}
-                            </h4>
-                            <span className={`wa-risk-tag tag-${(risk || 'low').toLowerCase()}`}>
-                              {risk} RISK
-                            </span>
-                          </div>
-                          <p className="text-xs font-semibold text-slate-200 mt-2">Watch: {disease_watch}</p>
-                          <p className="text-xs text-slate-400 mt-1 leading-relaxed">{reason}</p>
-                          <div className="wa-crop-action-box">
-                            <strong>Action:</strong> {action}
-                          </div>
-                        </div>
-
-                        <button
-                          className="wa-scan-action-btn"
-                          onClick={() => navigate('/farmer/disease-detection')}
-                        >
-                          Scan Leaf with Camera →
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* ═══ TAB 2: FARM OPERATIONS ═══ */}
-            {activeTab === 'operations' && (
-              <div className="wa-stack-gap">
-                {/* Hero Spray Window */}
-                <div className="wa-navy-card wa-spray-hero">
-                  <div>
-                    <span className="text-xs font-bold uppercase tracking-wider text-emerald-300">Computed Safe Spray Window</span>
-                    <p className="text-2xl font-black text-white mt-1">06:00 AM – 09:00 AM</p>
-                    <p className="text-xs text-slate-300 mt-0.5">Wind {weather.wind} km/h · 0% Rain Probability · Dry Foliage Surface</p>
-                  </div>
-                  <div className="wa-spray-status-pill">
-                    <span className="text-[10px] uppercase font-semibold text-slate-400">Drift Risk</span>
-                    <p className="text-sm font-bold text-emerald-300">Low (Safe)</p>
-                  </div>
-                </div>
-
-                {/* Operations List */}
-                <div className="wa-stack-gap">
-                  {operations.map(op => (
-                    <div key={op.name} className="wa-navy-card wa-op-row">
-                      <div className="flex items-start gap-3">
-                        <span className={`wa-status-dot dot-${op.status}`}></span>
-                        <div>
-                          <h5 className="text-sm font-bold text-white">{op.name}</h5>
-                          <p className="text-xs text-slate-400 mt-0.5">{op.note}</p>
-                          <p className="text-xs font-mono text-emerald-400 mt-1">Window: {op.window}</p>
-                        </div>
-                      </div>
-                      <span className={`wa-status-badge badge-${op.status}`}>
-                        {op.status === 'safe' ? 'Safe' : op.status === 'warn' ? 'Caution' : 'Unsafe'}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* ═══ TAB 3: CALENDAR ═══ */}
-            {activeTab === 'calendar' && (
-              <div className="wa-stack-gap">
-                <p className="text-xs text-slate-400">Morning / Afternoon / Evening activity guidance based on multi-day forecast</p>
-                {calendar.map((day, idx) => (
-                  <div key={idx} className={`wa-navy-card wa-cal-card cal-${day.rating.toLowerCase()}`}>
-                    <div className="wa-cal-header">
-                      <span className="font-bold text-white text-sm">{day.day} · {weatherGlyph(day.code)} {day.rain > 0 ? `${day.rain} mm` : 'Dry'}</span>
-                      <span className={`wa-rating-chip chip-${day.rating.toLowerCase()}`}>{day.rating}</span>
-                    </div>
-                    <div className="wa-cal-buckets">
-                      <div className="wa-bucket">
-                        <p className="wa-bucket-label">Morning</p>
-                        <div className="wa-bucket-tags">
-                          {day.morning.map(t => <span key={t} className="tag-ok">{t}</span>)}
-                          {day.avoidMorning.map(t => <span key={t} className="tag-avoid">{t}</span>)}
-                        </div>
-                      </div>
-                      <div className="wa-bucket">
-                        <p className="wa-bucket-label">Afternoon</p>
-                        <div className="wa-bucket-tags">
-                          {day.afternoon.map(t => <span key={t} className="tag-ok">{t}</span>)}
-                          {day.avoidAfternoon.map(t => <span key={t} className="tag-avoid">{t}</span>)}
-                        </div>
-                      </div>
-                      <div className="wa-bucket">
-                        <p className="wa-bucket-label">Evening</p>
-                        <div className="wa-bucket-tags">
-                          {day.evening.map(t => <span key={t} className="tag-ok">{t}</span>)}
-                          {day.avoidEvening.map(t => <span key={t} className="tag-avoid">{t}</span>)}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
+          <div className="wa-hero-center">
+            <div className="wa-hero-temp">{Math.round(now.temperature)}°</div>
+            <p className="wa-hero-cond">{now.condition}</p>
+            <p className="wa-hero-meta">
+              Feels like {Math.round(now.feels_like)}° · Humidity {now.humidity}% · Wind {Math.round(now.wind_speed)} km/h · Rain today {now.rain_today} mm
+            </p>
+            <p className="wa-hero-meta" style={{ color: level.color, fontWeight: 700 }}>Farm score: {data.farm_score} – {level.label}</p>
           </div>
-
+          <div className="wa-hero-bottom-spacer" />
         </div>
       </div>
 
+      <div className="wa-content-wrapper">
+        {error && <p className="wa-navy-card wa-warning-banner" role="alert">{error}</p>}
+        <Alerts items={data.alerts} />
+        <HourlyCard slots={data.hourly} />
+
+        {data.diagnosed_disease_action_plan.length > 0 && (
+          <div className="wa-active-infection-section">
+            {data.diagnosed_disease_action_plan.map(plan => (
+              <InfectionPlan key={plan.scan_id} plan={plan} busy={busyScan === plan.scan_id}
+                onTreated={() => markTreated(plan.scan_id)} onScan={openScan} />
+            ))}
+          </div>
+        )}
+
+        <div className="wa-main-grid">
+          <div className="wa-grid-left">
+            <ScoreCard data={data} />
+            <FieldCard field={data.field_conditions} />
+            <OutlookCard data={data} />
+          </div>
+
+          <div className="wa-grid-right">
+            {data.ai_insights.length > 0 && (
+              <div className="wa-navy-card wa-info-card">
+                <h3 className="wa-heading">What this weather means</h3>
+                <ul className="wa-text">{data.ai_insights.map(text => <li key={text}>{text}</li>)}</ul>
+                {data.insights_source === 'gemini' && <p className="wa-muted">Wording by Gemini AI</p>}
+              </div>
+            )}
+            <div className="wa-navy-card wa-tab-bar">
+              <div className="wa-tab-buttons">
+                {TABS.map(tab => (
+                  <button key={tab.id} className={`wa-tab-pill ${activeTab === tab.id ? 'active' : ''}`}
+                    aria-pressed={activeTab === tab.id} onClick={() => setActiveTab(tab.id)}>
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {activeTab === 'operations' && <OperationsTab data={data} />}
+            {activeTab === 'calendar' && <CalendarTab days={data.weekly_calendar} />}
+            {activeTab === 'disease' && <DiseaseTab risks={data.crop_disease_risk} onScan={openScan} />}
+            {activeTab === 'charts' && <ForecastCharts slots={data.hourly} />}
+          </div>
+        </div>
+        <p className="wa-muted">{data.guidance_note}</p>
+      </div>
     </div>
   );
 }

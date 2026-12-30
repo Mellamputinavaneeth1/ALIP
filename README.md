@@ -99,5 +99,6 @@ This saves the model and its test results (`data/crop_model_info.json`).
 - `backend/data/regions.py`: every region, with coordinates and alternative names
 - `backend/data/crops.py`: traded crops, seasons and truck rates
 - `backend/config/settings.py`: checks the settings when the app starts
+- `backend/config/weather_limits.py`: every limit used in the weather advice
 
 Change these files instead of adding a second copy elsewhere.

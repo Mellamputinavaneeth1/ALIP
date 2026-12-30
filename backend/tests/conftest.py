@@ -78,36 +78,53 @@ def broker(new_user):
     return new_user("broker")
 
 
-class FakeResponse:
-    def __init__(self, body, status_code=200):
-        self._body = body
-        self.status_code = status_code
+@pytest.fixture(autouse=True)
+def fresh_weather_cache():
+    from services import weather_client, weather_insights
+    weather_client.clear_cache()
+    weather_insights.clear_cache()
 
-    def json(self):
-        return self._body
+
+class FakeWeather:
+    """Stands in for OpenWeatherMap. The time is 2 January 2026, 06:30 in India."""
+
+    NOW = 1767315600
+
+    def __init__(self):
+        self.requests = []     # (address, parameters)
+        self.problem = None    # an exception to raise or a status code to return
+        self.places = []       # replies of the place search
+        self.current = {"dt": self.NOW, **self.reading(), "visibility": 10000}
+        # Steps end at 08:30, 11:30, 14:30 ... in India
+        self.steps = [{"dt": self.NOW + 7200 + i * 10800, **self.reading()} for i in range(40)]
+
+    @staticmethod
+    def reading():
+        return {
+            "main": {"temp": 27.0, "feels_like": 28.0, "humidity": 60, "pressure": 1010},
+            "wind": {"speed": 1.0},
+            "weather": [{"main": "Clear", "description": "clear sky"}],
+        }
+
+    async def send(self, url, params):
+        import httpx
+        self.requests.append((url, params))
+        if isinstance(self.problem, Exception):
+            raise self.problem
+        if self.problem:
+            return httpx.Response(self.problem, json={"message": "problem"})
+        if "geo/1.0" in url:
+            return httpx.Response(200, json=self.places)
+        if "forecast" in url:
+            return httpx.Response(200, json={"city": {"timezone": 19800}, "list": self.steps})
+        return httpx.Response(200, json=self.current)
 
 
 @pytest.fixture
 def fake_weather(monkeypatch):
-    """Replaces OpenWeatherMap with fixed values: 27 C, 60% humidity, no rain."""
-    from services import weather_service
-
-    reading = {
-        "main": {"temp": 27.0, "feels_like": 28.0, "humidity": 60, "pressure": 1010},
-        "wind": {"speed": 2.0},
-        "weather": [{"description": "clear sky"}],
-    }
-    current = {**reading, "name": "Hyderabad", "sys": {"country": "IN"}, "visibility": 10000}
-    forecast = {
-        "city": {"name": "Hyderabad", "country": "IN"},
-        "list": [
-            {**reading, "dt_txt": f"2026-01-{day:02d} {hour:02d}:00:00"}
-            for day in range(1, 6)
-            for hour in range(0, 24, 3)
-        ],
-    }
-
-    def fake_get(url, params=None, **kwargs):
-        return FakeResponse(forecast if "forecast" in url else current)
-
-    monkeypatch.setattr(weather_service.requests, "get", fake_get)
+    """27 C, 60% humidity, light wind and no rain, unless the test changes it."""
+    from services import weather_client
+    fake = FakeWeather()
+    monkeypatch.setenv("WEATHER_API_KEY", "secret-key")
+    monkeypatch.setattr(weather_client, "_send", fake.send)
+    return fake

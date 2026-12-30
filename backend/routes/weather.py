@@ -1,32 +1,24 @@
-from fastapi import APIRouter, Depends, HTTPException
-from typing import List, Optional
+from typing import Annotated, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
+
 from middleware.auth_middleware import require_farmer
-from services.weather_service import get_farm_dashboard
+from services.weather_service import PlaceNotFound, WeatherError, get_farm_dashboard
 
 router = APIRouter(prefix="/weather", tags=["Weather Advisory"])
 
 
 @router.get("/dashboard/{location}")
 async def get_weather_dashboard(
-    location: str,
-    crops: Optional[str] = None,  # comma-separated: "tomato,potato"
+    location: Annotated[str, Path(min_length=2, max_length=100)],
+    crops: Annotated[Optional[str], Query(max_length=200, description="For example: tomato,potato")] = None,
     user: dict = Depends(require_farmer),
 ):
-    """
-    Main weather dashboard for the farmer portal.
-    
-    Args:
-        location: City name, e.g. 'Hyderabad, IN'
-        crops: Optional comma-separated list of crops the farmer grows,
-               e.g. 'tomato,potato'. Used to generate crop-specific disease risk.
-               Defaults to all supported crops (tomato, potato, corn, pepper).
-    """
-    crop_list: Optional[List[str]] = None
-    if crops:
-        crop_list = [c.strip().lower() for c in crops.split(",") if c.strip()]
-
-    result = await get_farm_dashboard(location, str(user["_id"]), crops=crop_list)
-
-    if not result["success"]:
-        raise HTTPException(status_code=404, detail=result["error"])
-    return result
+    """Weather, farm score and advice for a place in India."""
+    crop_list = [crop.strip().lower() for crop in (crops or "").split(",") if crop.strip()]
+    try:
+        return await get_farm_dashboard(location, str(user["_id"]), crop_list or None)
+    except PlaceNotFound as error:
+        raise HTTPException(status_code=404, detail=str(error))
+    except WeatherError as error:
+        raise HTTPException(status_code=503, detail=str(error))

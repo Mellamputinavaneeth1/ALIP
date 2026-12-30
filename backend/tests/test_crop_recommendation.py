@@ -87,19 +87,6 @@ def test_estimates_are_announced(recommend, location, text):
     assert any(text in notice for notice in notices)
 
 
-def test_weather_errors_never_reveal_the_key(monkeypatch, caplog):
-    import asyncio
-    from services import weather_service
-
-    def fail(url, **kwargs):
-        raise weather_service.requests.ConnectionError("failed: ?appid=secret-key")
-
-    monkeypatch.setattr(weather_service.requests, "get", fail)
-    reply = asyncio.run(weather_service.get_weather("Hyderabad"))
-    assert not reply["success"]
-    assert "secret-key" not in str(reply) + caplog.text
-
-
 @pytest.mark.parametrize("month, season", [(1, "rabi"), (4, "zaid"), (5, "zaid"), (6, "kharif"), (10, "kharif"), (11, "rabi")])
 def test_current_season(month, season):
     assert current_season(datetime.date(2026, month, 15)) == season

@@ -173,25 +173,6 @@ export default function DiseaseDetection() {
       if (userLocation.trim()) fd.append('location', userLocation.trim());
       const res = await predictDisease(fd);
       setResult(res.data); setTab('overview');
-      if (res.data?.status === 'diseased') {
-        try {
-          const scanItem = {
-            scan_id: res.data.scan_id || ('local_' + Date.now()),
-            crop: (res.data.crop || '').toLowerCase(),
-            disease: res.data.disease || '',
-            severity: res.data.severity || 'Medium',
-            treatment: res.data.treatment || '',
-            location: userLocation || '',
-            timestamp: new Date().toISOString(),
-            active: true,
-          };
-          const existing = JSON.parse(localStorage.getItem('alip_active_disease_scans') || '[]');
-          const updated = [scanItem, ...existing.filter(s => s.crop !== scanItem.crop)];
-          localStorage.setItem('alip_active_disease_scans', JSON.stringify(updated));
-        } catch (e) {
-          console.warn('LocalStorage scan save error:', e);
-        }
-      }
       toast.success('Analysis complete — Synced with Weather Advisory');
     } catch (err) {
       const detail = err?.response?.data?.detail;
