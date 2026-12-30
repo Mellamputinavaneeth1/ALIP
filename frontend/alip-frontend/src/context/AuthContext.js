@@ -1,4 +1,6 @@
-import React, { createContext, useState, useContext } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import toast from 'react-hot-toast';
+import { SESSION_EXPIRED } from '../services/api';
 
 const AuthContext = createContext();
 
@@ -20,11 +22,24 @@ export const AuthProvider = ({ children }) => {
     setUser(updatedUser);
   };
 
-  const logout = () => {
+  const logout = useCallback(() => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    // Disease scans belong to this user, not to the next person on this computer
+    localStorage.removeItem('alip_active_disease_scans');
     setUser(null);
-  };
+  }, []);
+
+  // Protected pages go back to the login page by themselves once user is null
+  useEffect(() => {
+    const handleExpired = () => {
+      if (!localStorage.getItem('token')) return; // already handled
+      logout();
+      toast.error('Your session has expired. Please log in again.');
+    };
+    window.addEventListener(SESSION_EXPIRED, handleExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED, handleExpired);
+  }, [logout]);
 
   return (
     <AuthContext.Provider value={{ user, login, logout, updateUser }}>

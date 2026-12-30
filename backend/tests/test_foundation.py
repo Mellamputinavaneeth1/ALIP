@@ -78,44 +78,40 @@ def test_app_starts(client):
     assert client.get("/health/database").json() == {"database": "local files"}
 
 
-def test_region_and_crop_lists(client):
-    assert client.get("/market/regions/all").json()["regions"] == list(REGIONS)
-    assert client.get("/market/crops/all").json()["crops"] == list(CROPS)
+def test_region_and_crop_lists(client, farmer):
+    assert client.get("/market/regions/all", headers=farmer["headers"]).json()["regions"] == list(REGIONS)
+    assert client.get("/market/crops/all", headers=farmer["headers"]).json()["crops"] == list(CROPS)
 
 
 @pytest.mark.parametrize("region", list(REGIONS))
-def test_every_region_can_be_analysed(client, region):
-    result = client.get(f"/market/demand/analysis/{region}/rice/5000").json()
+def test_every_region_can_be_analysed(client, broker, region):
+    result = client.get(f"/market/demand/analysis/{region}/rice/5000", headers=broker["headers"]).json()
     assert result["success"], result
     assert result["region"] == region
 
 
-def test_register_login_and_listing_work_without_a_database(client):
-    account = {"full_name": "Test Farmer", "email": "farmer@example.com",
-               "password": "a-test-password", "role": "farmer"}
-    assert client.post("/auth/register", json=account).status_code == 200
-    login = client.post("/auth/login", json=account)
-    assert login.status_code == 200 and login.json()["access_token"]
-
+def test_listing_works_without_a_database(client, farmer, broker):
     listing = {"farmer_name": "Test Farmer", "location": "Guntur",
                "crop_name": "rice", "quantity_kg": 500, "price_per_kg": 22}
-    assert client.post("/market/listing/add", json=listing).status_code == 200
-    assert client.get("/market/supply/guntur").json()["supply"]["rice"]["total_quantity_kg"] == 500
+    assert client.post("/market/listing/add", json=listing, headers=farmer["headers"]).status_code == 200
+    supply = client.get("/market/supply/guntur", headers=broker["headers"]).json()["supply"]
+    assert supply["rice"]["total_quantity_kg"] == 500
 
 
-def test_database_only_feature_gives_503_in_local_mode(client):
-    response = client.get("/market/demand/shipments/some-broker")
+def test_database_only_feature_gives_503_in_local_mode(client, broker):
+    response = client.get("/market/demand/shipments/mine", headers=broker["headers"])
     assert response.status_code == 503
 
 
-def test_crop_recommendation_uses_weather(client, fake_weather):
-    result = client.post("/crop/recommend", json={"location": "Hyderabad", "season": "kharif"}).json()
+def test_crop_recommendation_uses_weather(client, farmer, fake_weather):
+    result = client.post("/crop/recommend", json={"location": "Hyderabad", "season": "kharif"},
+                         headers=farmer["headers"]).json()
     assert len(result["recommendations"]) == 3
     assert result["weather_source"] == "openweathermap"
 
 
-def test_weather_dashboard(client, fake_weather):
-    result = client.get("/weather/dashboard/Hyderabad").json()
+def test_weather_dashboard(client, farmer, fake_weather):
+    result = client.get("/weather/dashboard/Hyderabad", headers=farmer["headers"]).json()
     assert result["success"]
     assert 0 <= result["farm_score"] <= 100
 

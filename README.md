@@ -55,6 +55,10 @@ npm start
 
 The app opens at http://localhost:3000. If the backend runs somewhere else, copy `.env.example` to `.env` in that folder and change the address.
 
+If the frontend opens from an address other than `localhost:3000`, add that address to `ALLOWED_ORIGINS` in `backend/.env`.
+
+To call the API yourself, log in with `POST /auth/login` and send the returned token as an `Authorization: Bearer <token>` header.
+
 ## 4. Run the tests
 
 ```powershell
@@ -76,7 +80,7 @@ The tests need no internet, database or keys. Some are skipped because their tra
 ## Known limits
 
 - **Disease detection does not work yet.** The trained model, `ml_models/multicrop_model_v2.pt`, is not in the repository. Ignore any result until it is added.
-- **The API is not secured yet.** Do not put it on the public internet until Module 1 of the plan is finished.
+- Login tokens last 30 minutes by default. There is no password reset yet.
 - Prices, demand levels and region details are estimates, not live market data.
 
 ## Where shared data lives

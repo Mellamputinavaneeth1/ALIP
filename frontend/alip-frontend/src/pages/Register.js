@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { registerUser } from '../services/api';
+import { getErrorMessage, registerUser } from '../services/api';
 import AuthShell from '../components/AuthShell';
 import toast from 'react-hot-toast';
 
@@ -28,19 +28,15 @@ export default function Register() {
         location: form.location.trim(),
       };
 
-      if (payload.role === 'broker') {
-        payload.storage_capacity = {
-          cold_storage_kg: 0,
-          dry_storage_kg: 0,
-          open_yard_kg: 0,
-        };
-      }
-
       await registerUser(payload);
-      toast.success('Registration successful! Please login.');
+      toast.success(
+        payload.role === 'broker'
+          ? 'Registration successful! Log in and add your storage capacity in your profile.'
+          : 'Registration successful! Please login.'
+      );
       navigate('/login');
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Registration failed!');
+      toast.error(getErrorMessage(err, 'Registration failed!'));
     }
     setLoading(false);
   };
@@ -74,7 +70,7 @@ export default function Register() {
         {[
           { key: 'full_name', label: 'Full Name', type: 'text', placeholder: 'Enter your name' },
           { key: 'email', label: 'Email', type: 'email', placeholder: 'Enter your email' },
-          { key: 'password', label: 'Password', type: 'password', placeholder: 'Create password' },
+          { key: 'password', label: 'Password', type: 'password', placeholder: 'At least 8 characters', minLength: 8 },
           { key: 'phone', label: 'Phone', type: 'text', placeholder: 'Phone number' },
           { key: 'location', label: 'Location', type: 'text', placeholder: 'Your city/district' }
         ].map((field) => (
@@ -84,6 +80,7 @@ export default function Register() {
               className="auth-input"
               type={field.type}
               placeholder={field.placeholder}
+              minLength={field.minLength}
               value={form[field.key]}
               onChange={(e) => setForm({ ...form, [field.key]: e.target.value })}
               required={['full_name', 'email', 'password'].includes(field.key)}

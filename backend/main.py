@@ -1,7 +1,8 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request, status
+from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from routes.auth import router as auth_router
@@ -13,7 +14,8 @@ from routes.notifications import router as notifications_router
 from routes.region_routes import router as region_router    
 from config.database import ping_database
 from config.settings import settings
-from services.supply_history_service import create_indexes
+from middleware.auth_middleware import get_current_user, require_broker, require_farmer
+from services import supply_history_service, user_store
 from pymongo.errors import PyMongoError
 
 logger = logging.getLogger("uvicorn.error")
@@ -24,10 +26,11 @@ async def lifespan(app: FastAPI):
     if settings.uses_local_storage:
         logger.warning("STORAGE_MODE=local: only users and listings are saved, in local files")
     else:
-        try:
-            await create_indexes()
-        except PyMongoError as error:
-            logger.error("Could not create database indexes: %s", error)
+        for store in (user_store, supply_history_service):
+            try:
+                await store.create_indexes()
+            except PyMongoError as error:
+                logger.error("Could not create indexes for %s: %s", store.__name__, error)
     yield
 
 
@@ -37,6 +40,13 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request_handler(request: Request, error: RequestValidationError):
+    # The default reply repeats what was sent, which could include a password.
+    problems = [{key: item[key] for key in ("type", "loc", "msg")} for item in error.errors()]
+    return JSONResponse(status_code=422, content={"detail": problems})
 
 
 @app.exception_handler(PyMongoError)
@@ -49,21 +59,25 @@ async def database_error_handler(request: Request, error: PyMongoError):
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=settings.allowed_origins,
+    allow_methods=["GET", "POST", "PATCH"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
-# Include routers
+# Who can use what. Everything needs a login except "/", "/health/database",
+# "/auth/register" and "/auth/login". The market and region routes are open to
+# both roles unless the route itself says require_broker.
+farmers_only = [Depends(require_farmer)]
+brokers_only = [Depends(require_broker)]
+logged_in = [Depends(get_current_user)]
+
 app.include_router(auth_router)
-app.include_router(disease_router)
-app.include_router(weather_router)
-app.include_router(crop_router)
-app.include_router(market_router)
-app.include_router(notifications_router)
-app.include_router(region_router, prefix="/market",
-                   tags=["regions"])
+app.include_router(disease_router, dependencies=farmers_only)
+app.include_router(weather_router, dependencies=farmers_only)
+app.include_router(crop_router, dependencies=farmers_only)
+app.include_router(market_router, dependencies=logged_in)
+app.include_router(notifications_router, dependencies=brokers_only)
+app.include_router(region_router, prefix="/market", tags=["regions"], dependencies=logged_in)
 
 @app.get("/")
 async def root():

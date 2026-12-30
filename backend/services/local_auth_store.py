@@ -44,6 +44,22 @@ async def find_user_by_email(email: str) -> dict | None:
     return None
 
 
+async def find_user_by_id(user_id: str) -> dict | None:
+    with _lock:
+        return next((user for user in _load_users() if user["_id"] == user_id), None)
+
+
+async def update_user(user_id: str, fields: dict) -> dict | None:
+    with _lock:
+        users = _load_users()
+        for user in users:
+            if user["_id"] == user_id:
+                user.update(_json_safe(fields))
+                _save_users(users)
+                return user
+    return None
+
+
 async def insert_user(user_doc: dict) -> str:
     with _lock:
         users = _load_users()

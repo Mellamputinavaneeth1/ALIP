@@ -18,6 +18,30 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// When the login has expired, tell AuthContext so it can log the user out.
+export const SESSION_EXPIRED = 'alip:session-expired';
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const isLogin = error.config?.url === '/auth/login';
+    if (error.response?.status === 401 && !isLogin) {
+      window.dispatchEvent(new Event(SESSION_EXPIRED));
+    }
+    return Promise.reject(error);
+  }
+);
+
+// Validation errors arrive as a list of objects, other errors as plain text.
+export const getErrorMessage = (error, fallback) => {
+  const detail = error?.response?.data?.detail;
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail) && detail[0]?.msg) {
+    return detail[0].msg.replace(/^Value error, /, '');
+  }
+  return fallback;
+};
+
 // ─── Auth APIs ─────────────────────────────────────────────
 export const registerUser = (data) =>
   api.post('/auth/register', data);
@@ -101,8 +125,8 @@ export const initiateShipment = (data) =>
 export const updateShipmentStatus = (shipmentId, newStatus) =>
   api.patch(`/market/demand/shipment/${shipmentId}/status/${newStatus}`);
 
-export const getBrokerShipments = (brokerId, status = null, limit = 20) =>
-  api.get(`/market/demand/shipments/${brokerId}`, {
+export const getMyShipments = (status = null, limit = 20) =>
+  api.get('/market/demand/shipments/mine', {
     params: { status, limit }
   });
 
@@ -118,11 +142,11 @@ export const rateBroker = (data) =>
   api.post('/market/demand/rate-broker', data);
 
 // ─── Profile APIs ──────────────────────────────────────────
-export const getProfile = (userId) =>
-  api.get(`/auth/profile/${userId}`);
+export const getMyProfile = () =>
+  api.get('/auth/me');
 
-export const updateProfile = (userId, data) =>
-  api.patch(`/auth/profile/${userId}`, data);
+export const updateMyProfile = (data) =>
+  api.patch('/auth/me', data);
 
 export default api;
 export const getNotifications = () =>

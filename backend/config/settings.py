@@ -8,6 +8,8 @@ from dotenv import load_dotenv
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 MIN_SECRET_LENGTH = 32
+ALLOWED_ALGORITHMS = ("HS256", "HS384", "HS512")
+DEFAULT_ORIGINS = "http://localhost:3000,http://127.0.0.1:3000"
 
 load_dotenv(BACKEND_DIR / ".env")
 
@@ -25,6 +27,7 @@ class Settings:
     algorithm: str
     access_token_expire_minutes: int
     local_data_dir: Path
+    allowed_origins: tuple[str, ...]
 
     @property
     def uses_local_storage(self) -> bool:
@@ -52,6 +55,18 @@ def load_settings(env=os.environ) -> Settings:
     if not minutes.isdigit() or int(minutes) == 0:
         problems.append("ACCESS_TOKEN_EXPIRE_MINUTES must be a whole number above 0")
 
+    algorithm = get("ALGORITHM", "HS256")
+    if algorithm not in ALLOWED_ALGORITHMS:
+        problems.append(f"ALGORITHM must be one of {', '.join(ALLOWED_ALGORITHMS)}")
+
+    origins = tuple(
+        origin.strip().rstrip("/")
+        for origin in get("ALLOWED_ORIGINS", DEFAULT_ORIGINS).split(",")
+        if origin.strip()
+    )
+    if not all(origin.startswith(("http://", "https://")) for origin in origins):
+        problems.append("ALLOWED_ORIGINS must be full addresses such as https://example.com, separated by commas")
+
     if problems:
         raise SettingsError(
             "ALIP cannot start. Fix these in backend/.env (see .env.example):\n  - "
@@ -63,9 +78,10 @@ def load_settings(env=os.environ) -> Settings:
         mongodb_url=get("MONGODB_URL"),
         database_name=get("DATABASE_NAME"),
         secret_key=get("SECRET_KEY"),
-        algorithm=get("ALGORITHM", "HS256"),
+        algorithm=algorithm,
         access_token_expire_minutes=int(minutes),
         local_data_dir=Path(get("LOCAL_DATA_DIR") or BACKEND_DIR / "data"),
+        allowed_origins=origins,
     )
 
 

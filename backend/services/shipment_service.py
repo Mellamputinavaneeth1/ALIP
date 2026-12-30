@@ -127,7 +127,9 @@ async def create_shipment(
 # ---------------------------------------------------------------------------
 # 3. Update shipment status
 # ---------------------------------------------------------------------------
-async def update_shipment_status(shipment_id: str, new_status: str) -> dict:
+async def update_shipment_status(
+    shipment_id: str, new_status: str, broker_id: str
+) -> dict | None:
     """Transition a shipment to a new lifecycle status.
 
     When *new_status* is ``"delivered"``, ``actual_delivery`` is automatically
@@ -137,13 +139,14 @@ async def update_shipment_status(shipment_id: str, new_status: str) -> dict:
         shipment_id: The ``_id`` of the shipment document (as string).
         new_status: Target status – one of
             ``"pending"``, ``"in_transit"``, ``"delivered"``, ``"cancelled"``.
+        broker_id: The broker who started the shipment.
 
     Returns:
-        The updated document as a dict with ``_id`` as string.
+        The updated document as a dict with ``_id`` as string, or None if this
+        broker has no such shipment.
 
     Raises:
         ValueError: If *new_status* is not a recognised status value.
-        Exception: If the shipment is not found.
     """
     if new_status not in VALID_STATUSES:
         raise ValueError(
@@ -151,18 +154,21 @@ async def update_shipment_status(shipment_id: str, new_status: str) -> dict:
             f"Must be one of: {VALID_STATUSES}"
         )
 
+    if not ObjectId.is_valid(shipment_id):
+        return None
+
     update_fields: dict = {"status": new_status}
     if new_status == "delivered":
         update_fields["actual_delivery"] = datetime.utcnow()
 
     updated = await shipment_log_collection.find_one_and_update(
-        {"_id": ObjectId(shipment_id)},
+        {"_id": ObjectId(shipment_id), "broker_id": broker_id},
         {"$set": update_fields},
         return_document=True,
     )
 
     if not updated:
-        raise Exception(f"Shipment not found: {shipment_id}")
+        return None
 
     updated["_id"] = str(updated["_id"])
     return updated
