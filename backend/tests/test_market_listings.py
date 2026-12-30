@@ -421,7 +421,7 @@ def test_season_and_area_differ_by_state():
 
 def test_no_listings_is_not_a_shortage(client, broker, add):
     add(quantity=50_000)
-    alert = client.get("/notifications/alerts", headers=broker["headers"]).json()["alerts"][0]
+    alert = client.get("/market/demand/Guntur", headers=broker["headers"]).json()["alerts"][0]
     assert alert["type"] == "oversupply" and alert["redistribution_options"] == []
     demand = client.get("/market/demand/Pune", params={"crop": "rice"}, headers=broker["headers"]).json()
     assert demand["alerts"] == []
@@ -430,8 +430,8 @@ def test_no_listings_is_not_a_shortage(client, broker, add):
 
 
 def test_alert_times_are_indian(client, broker, add):
-    add()
-    alert = client.get("/notifications/alerts", headers=broker["headers"]).json()["alerts"][0]
+    add(quantity=50_000)
+    alert = client.get("/market/demand/Guntur", headers=broker["headers"]).json()["alerts"][0]
     shown = datetime.datetime.strptime(alert["time"], "%d %b %Y, %H:%M").replace(tzinfo=INDIA)
     assert abs(utc_now() - shown) < datetime.timedelta(minutes=2)
 

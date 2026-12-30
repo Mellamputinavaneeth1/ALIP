@@ -49,6 +49,12 @@ async def find_user_by_id(user_id: str) -> dict | None:
         return next((user for user in _load_users() if user["_id"] == user_id), None)
 
 
+async def farmer_locations() -> list[str]:
+    with _lock:
+        return list({user["location"] for user in _load_users()
+                     if user["role"] == "farmer" and user.get("location")})
+
+
 async def update_user(user_id: str, fields: dict) -> dict | None:
     with _lock:
         users = _load_users()

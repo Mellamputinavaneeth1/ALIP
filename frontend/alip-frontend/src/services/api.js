@@ -175,5 +175,18 @@ export const updateMyProfile = (data) =>
   api.patch('/auth/me', data);
 
 export default api;
-export const getNotifications = () =>
-  api.get('/notifications/alerts');
+
+// ─── Notification APIs ─────────────────────────────────────
+export const getNotifications = (params) =>
+  api.get('/notifications', { params });
+
+export const getUnreadNotifications = () =>
+  api.get('/notifications/unread');
+
+export const markNotificationRead = (id) =>
+  api.post(`/notifications/${encodeURIComponent(id)}/read`);
+
+// upTo: created_at of the newest notification on the screen
+export const markAllNotificationsRead = (upTo) =>
+  api.post('/notifications/read-all', null, { params: { up_to: upTo } });
+

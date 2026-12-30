@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   cancelInterest, getErrorMessage, getMarketListings, getMyRequests, sendInterest,
@@ -37,7 +38,8 @@ function RequestForm({ listing, busy, onSend, onCancel }) {
 
 export default function AllListings() {
   const lists = useMarketLists();
-  const [view, setView] = useState('open');          // open | requests
+  const [params] = useSearchParams();
+  const [view, setView] = useState(params.get('view') === 'requests' ? 'requests' : 'open');
   const [filters, setFilters] = useState(NO_FILTERS);
   const [page, setPage] = useState(1);
   const [result, setResult] = useState(null);

@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from data.crops import CROPS
 from data.market_info import NOT_LISTED, crop_label
 from data.regions import REGIONS
+from services import notification_service
 from middleware.auth_middleware import require_broker
 from services.demand_ml_service import predict_dynamic_threshold
 from services.region_service import get_region_info
@@ -267,6 +268,14 @@ async def full_demand_analysis(
         }
 
 
+async def _tell_about_shipment(shipment: dict) -> None:
+    status = {"pending": "created", "in_transit": "on its way"}.get(shipment["status"], shipment["status"])
+    await notification_service.send(
+        notification_service.one_user(shipment["broker_id"]), "shipment", f"Shipment {status}",
+        f"{shipment['quantity_kg']:,.0f} kg of {crop_label(shipment['crop'])} from "
+        f"{shipment['source_region'].title()} to {shipment['destination_region'].title()}.")
+
+
 @router.post("/demand/initiate-shipment")
 async def initiate_shipment(req: ShipmentRequest, user: dict = Depends(require_broker)):
     """
@@ -303,6 +312,7 @@ async def initiate_shipment(req: ShipmentRequest, user: dict = Depends(require_b
         notes=req.notes
     )
 
+    await _tell_about_shipment(shipment)
     return {
         "success": True,
         "message": "Shipment initiated successfully",
@@ -323,6 +333,7 @@ async def change_shipment_status(
         raise HTTPException(status_code=400, detail=str(error)) from None
     if not result:
         raise HTTPException(status_code=404, detail="Shipment not found")
+    await _tell_about_shipment(result)
     return {"success": True, "shipment": result}
 
 

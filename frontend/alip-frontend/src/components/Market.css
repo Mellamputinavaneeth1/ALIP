@@ -76,6 +76,11 @@
 .mk-bar { height: 8px; min-width: 110px; margin-top: 6px; }
 .mk-bar span { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; background: #257de0; }
 
+.mk-notice { padding: 18px 22px; margin-bottom: 12px; border-left: 5px solid transparent; }
+.mk-notice-new { border-left-color: #257de0; }
+.mk-badge-warning { background: #fff0d6; }
+.mk-badge-danger { background: #fde0e0; }
+
 @media (max-width: 640px) {
   .mk-header { padding: 14px 16px; }
   .mk-header h1 { font-size: 18px; }

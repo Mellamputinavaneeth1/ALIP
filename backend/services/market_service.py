@@ -1,10 +1,5 @@
-"""Market overview and alerts, both based on open listings."""
+"""Market overview and the basic check, both based on open listings."""
 
-from pymongo.errors import PyMongoError
-
-from config.clock import utc_now
-from config.database import market_alerts_collection
-from config.settings import settings
 from services import listing_store
 from services.demand_analysis import DEMAND_THRESHOLDS, build_market_signal, normalize_key
 from services.listing_store import Filters
@@ -20,18 +15,6 @@ async def _open_supply() -> tuple[dict, int]:
     return supply, count
 
 
-async def _save_alert_history(signals: list[dict]) -> None:
-    if settings.uses_local_storage:
-        return
-    now = utc_now()
-    for signal in signals:
-        await market_alerts_collection.update_one(
-            {"id": signal["id"]},
-            {"$set": {**signal, "updated_at": now}, "$setOnInsert": {"created_at": now}},
-            upsert=True,
-        )
-
-
 async def analyze_demand(region: str, crop_name: str | None = None) -> dict:
     """The basic check: open supply against one fixed limit per crop."""
     region_key = normalize_key(region)
@@ -44,7 +27,6 @@ async def analyze_demand(region: str, crop_name: str | None = None) -> dict:
         build_market_signal(region=region_key, crop=crop, quantity=quantity, regional_data=all_supply)
         for crop, quantity in supply.items()
     ]
-    await _save_alert_history(signals)
     alerts = [signal for signal in signals if signal["type"] != "normal"]
     return {
         "success": True, "region": region_key, "analysis": supply,
@@ -63,18 +45,4 @@ async def get_market_summary() -> dict:
     return {
         "success": True, "total_listings": count, "regions_active": len(supply),
         "regional_summary": supply, "thresholds": DEMAND_THRESHOLDS,
-    }
-
-
-async def get_all_market_alerts() -> dict:
-    supply, _ = await _open_supply()
-    signals = [
-        build_market_signal(region=region, crop=crop, quantity=quantity, regional_data=supply)
-        for region, crops in supply.items() for crop, quantity in crops.items()
-    ]
-    await _save_alert_history(signals)
-    return {
-        "success": True, "total": len(signals), "alerts": signals,
-        "high_alerts": sum(signal["severity"] == "high" for signal in signals),
-        "medium_alerts": sum(signal["severity"] == "medium" for signal in signals),
     }

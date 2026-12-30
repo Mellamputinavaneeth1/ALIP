@@ -16,7 +16,8 @@ from services.shipment_service import update_shipment_status
 
 PUBLIC = {("GET", "/"), ("GET", "/health/database"), ("POST", "/auth/register"), ("POST", "/auth/login")}
 OPEN_TO_BOTH_ROLES = {
-    "/auth/me", "/market/thresholds", "/market/crops/all",
+    "/auth/me", "/notifications", "/notifications/unread", "/notifications/read-all",
+    "/notifications/{notification_id}/read", "/market/thresholds", "/market/crops/all",
     "/market/regions/all", "/market/regions/info/{region}",
     "/market/regions/nearest/{region}/{crop}", "/market/regions/distance/{region1}/{region2}",
 }
@@ -234,7 +235,7 @@ def test_shipment_belongs_to_the_logged_in_broker(client, broker, monkeypatch):
 
     async def fake_create(**shipment):
         saved.update(shipment)
-        return shipment
+        return {**shipment, "status": "pending"}
 
     monkeypatch.setattr(region_routes, "create_shipment", fake_create)
     request = {"broker_id": "someone-else", "source_region": "Guntur", "destination_region": "Hyderabad",
