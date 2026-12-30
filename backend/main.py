@@ -1,5 +1,6 @@
+import asyncio
 import logging
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
@@ -15,7 +16,7 @@ from routes.region_routes import router as region_router
 from config.database import ping_database
 from config.settings import settings
 from middleware.auth_middleware import get_current_user, require_broker, require_farmer
-from services import supply_history_service, user_store
+from services import listing_store, regional_supply_service, supply_history_service, user_store
 from pymongo.errors import PyMongoError
 
 logger = logging.getLogger("uvicorn.error")
@@ -24,14 +25,18 @@ logger = logging.getLogger("uvicorn.error")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     if settings.uses_local_storage:
-        logger.warning("STORAGE_MODE=local: only users and listings are saved, in local files")
+        logger.warning("STORAGE_MODE=local: only users, listings and daily supply are saved, in local files")
     else:
-        for store in (user_store, supply_history_service):
+        for store in (user_store, listing_store, supply_history_service):
             try:
                 await store.create_indexes()
             except PyMongoError as error:
                 logger.error("Could not create indexes for %s: %s", store.__name__, error)
+    recorder = asyncio.create_task(regional_supply_service.record_regularly())
     yield
+    recorder.cancel()
+    with suppress(asyncio.CancelledError):
+        await recorder
 
 
 app = FastAPI(

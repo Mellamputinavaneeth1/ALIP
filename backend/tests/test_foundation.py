@@ -91,11 +91,10 @@ def test_every_region_can_be_analysed(client, broker, region):
 
 
 def test_listing_works_without_a_database(client, farmer, broker):
-    listing = {"farmer_name": "Test Farmer", "location": "Guntur",
-               "crop_name": "rice", "quantity_kg": 500, "price_per_kg": 22}
+    listing = {"location": "Guntur", "crop_name": "rice", "quantity": 500, "price": 22}
     assert client.post("/market/listing/add", json=listing, headers=farmer["headers"]).status_code == 200
-    supply = client.get("/market/supply/guntur", headers=broker["headers"]).json()["supply"]
-    assert supply["rice"]["total_quantity_kg"] == 500
+    crops = client.get("/market/supply/guntur", headers=broker["headers"]).json()["crops"]
+    assert [(row["crop"], row["quantity_kg"]) for row in crops] == [("rice", 500)]
 
 
 def test_database_only_feature_gives_503_in_local_mode(client, broker):

@@ -16,11 +16,11 @@ from services.shipment_service import update_shipment_status
 
 PUBLIC = {("GET", "/"), ("GET", "/health/database"), ("POST", "/auth/register"), ("POST", "/auth/login")}
 OPEN_TO_BOTH_ROLES = {
-    "/auth/me", "/market/listing/add", "/market/thresholds", "/market/crops/all",
+    "/auth/me", "/market/thresholds", "/market/crops/all",
     "/market/regions/all", "/market/regions/info/{region}",
     "/market/regions/nearest/{region}/{crop}", "/market/regions/distance/{region1}/{region2}",
 }
-FARMER_PREFIXES = ("/disease", "/weather", "/crop")
+FARMER_PREFIXES = ("/disease", "/weather", "/crop", "/market/listing/")
 
 # Every API route, read from the app itself, so a new unprotected route fails.
 ROUTES = sorted(

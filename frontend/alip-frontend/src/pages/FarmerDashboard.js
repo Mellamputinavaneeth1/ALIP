@@ -41,6 +41,13 @@ export default function FarmerDashboard() {
       description: 'List your crop for market sale',
       color:       '#f39c12',
       path:        '/listing'
+    },
+    {
+      icon:        '🧾',
+      title:       'My Listings',
+      description: 'Edit your listings and answer brokers',
+      color:       '#16a085',
+      path:        '/my-listings'
     }
   ];
 

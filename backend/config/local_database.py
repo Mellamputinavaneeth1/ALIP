@@ -2,8 +2,8 @@
 Stand-in for MongoDB when STORAGE_MODE=local.
 
 Every operation fails at once with a normal PyMongo connection error. Users and
-listings then use their existing JSON file fallback without waiting for a
-network timeout. Features with no fallback return a 503 response.
+listings are kept in JSON files instead. Features without a file return a 503
+response at once, without waiting for a network timeout.
 """
 
 from pymongo.errors import ConnectionFailure

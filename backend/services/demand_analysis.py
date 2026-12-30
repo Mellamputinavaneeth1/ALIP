@@ -1,9 +1,11 @@
 import math
-from datetime import datetime
 
+from config.clock import INDIA, utc_now
 from data.regions import REGIONS, STATE_TO_REFERENCE_REGION, resolve_region
 
 
+# The fixed limits of the basic check, in kg. One value for all of India, so a
+# region is also compared with its own past in regional_supply_service.py.
 DEMAND_THRESHOLDS = {
     "rice": 500,
     "maize": 400,
@@ -116,7 +118,9 @@ def find_redistribution_options(
         ):
             continue
 
-        current_qty = regional_data.get(region_key, {}).get(crop_key, 0)
+        current_qty = regional_data.get(region_key, {}).get(crop_key)
+        if not current_qty:
+            continue  # nobody listed this crop here, which does not show a shortage
         region_status = classify_supply(current_qty, threshold)
 
         if alert_type == "oversupply" and region_status == "undersupply":
@@ -177,9 +181,9 @@ def build_action(crop: str, alert_type: str, options: list) -> str:
         )
 
     if alert_type == "oversupply":
-        return f"Redirect {crop_name} to nearby undersupplied regions after broker review."
+        return f"No other region has a known shortage of {crop_name}. Compare regions before moving any."
     if alert_type == "undersupply":
-        return f"Source {crop_name} from nearby oversupplied regions after broker review."
+        return f"No other region has a known surplus of {crop_name}."
     return "No action needed."
 
 
@@ -201,7 +205,7 @@ def build_market_signal(region: str, crop: str, quantity: float, regional_data: 
         title = f"Low Supply Alert - {display_name(crop_key)}"
 
     supply_ratio = round(quantity / threshold, 2) if threshold else 0
-    now = datetime.utcnow().strftime("%Y-%m-%d %H:%M")
+    now = utc_now().astimezone(INDIA).strftime("%d %b %Y, %H:%M")
 
     if signal_type == "balanced":
         message = (

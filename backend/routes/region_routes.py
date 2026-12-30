@@ -1,5 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from data.crops import CROPS
+from data.market_info import NOT_LISTED, crop_label
+from data.regions import REGIONS
 from middleware.auth_middleware import require_broker
 from services.demand_ml_service import predict_dynamic_threshold
 from services.region_service import get_region_info
@@ -58,13 +60,18 @@ async def all_regions():
     return {
         "success": True,
         "regions": get_all_regions(),
+        "states":  {name: info["state"] for name, info in REGIONS.items()},
         "total":   len(get_all_regions())
     }
 
 # Get all crops that can be traded
 @router.get("/crops/all")
 async def all_crops():
-    return {"success": True, "crops": list(CROPS), "total": len(CROPS)}
+    return {
+        "success": True, "crops": list(CROPS), "total": len(CROPS),
+        "labels": {crop: crop_label(crop) for crop in CROPS},
+        "not_listed": NOT_LISTED,
+    }
 
 # Get single region info
 @router.get("/regions/info/{region}")
@@ -189,7 +196,6 @@ async def price_impact(
 
 # ─── NEW: Full Unified Demand Analysis ─────────────────
 from services.market_ranking_service import rank_destinations
-from services.supply_history_service import record_supply
 from services.shipment_service import (
     create_shipment, calculate_transport_cost,
     get_broker_shipments, update_shipment_status
@@ -217,13 +223,6 @@ class RatingRequest(BaseModel):
     comment: str = ""
 
 
-class SupplyRecordRequest(BaseModel):
-    region: str
-    crop: str
-    total_supply_kg: float
-    listing_count: int = 0
-
-
 @router.get("/demand/analysis/{region}/{crop}/{supply_kg}")
 async def full_demand_analysis(
     region: str,
@@ -248,12 +247,6 @@ async def full_demand_analysis(
     """
     region = region.strip()
     crop = crop.strip()
-
-    # Also record this supply snapshot for Z-score history
-    try:
-        await record_supply(region, crop, supply_kg, 0)
-    except Exception:
-        pass  # Non-critical — don't fail the analysis
 
     try:
         result = await rank_destinations(
@@ -348,15 +341,6 @@ async def my_shipments(
         "shipments": shipments,
         "total": len(shipments)
     }
-
-
-@router.post("/demand/record-supply", dependencies=[Depends(require_broker)])
-async def record_supply_snapshot(req: SupplyRecordRequest):
-    """Record a supply snapshot for Z-score history building."""
-    result = await record_supply(
-        req.region, req.crop, req.total_supply_kg, req.listing_count
-    )
-    return {"success": True, **result}
 
 
 @router.get("/demand/transport-cost/{region1}/{region2}/{quantity_kg}", dependencies=[Depends(require_broker)])

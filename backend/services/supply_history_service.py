@@ -11,7 +11,7 @@ Document schema
 {
     "region":          str   – lowercase region name
     "crop":            str   – lowercase crop name
-    "date":            datetime – date only (midnight, no time component)
+    "date":            datetime – the day in India, saved as midnight
     "total_supply_kg": float – aggregate supply for the day
     "listing_count":   int   – number of active listings
     "recorded_at":     datetime – full UTC timestamp of last upsert
@@ -19,13 +19,17 @@ Document schema
 """
 
 import datetime
+import json
+from threading import Lock
 from typing import Any
 
 import numpy as np
 from pymongo import ASCENDING
 from pymongo.errors import PyMongoError
 
+from config.clock import india_today, utc_now
 from config.database import db
+from config.settings import settings
 
 # ---------------------------------------------------------------------------
 # Collection handle
@@ -49,145 +53,69 @@ async def create_indexes() -> None:
 
 
 # ---------------------------------------------------------------------------
+# Local file, used with STORAGE_MODE=local
+# ---------------------------------------------------------------------------
+STORE_PATH = settings.local_data_dir / "local_supply_history.json"
+_lock = Lock()
+
+
+def _load() -> list[dict]:
+    return json.loads(STORE_PATH.read_text(encoding="utf-8")) if STORE_PATH.exists() else []
+
+
+def _day(date: datetime.date) -> datetime.datetime:
+    """MongoDB stores no plain dates, so a day is saved as its midnight."""
+    return datetime.datetime(date.year, date.month, date.day)
+
+
+# ---------------------------------------------------------------------------
 # 1. record_supply
 # ---------------------------------------------------------------------------
-async def record_supply(
-    region: str,
-    crop: str,
-    total_supply_kg: float,
-    listing_count: int,
-) -> dict[str, Any]:
-    """Upsert a daily supply snapshot for *region* / *crop*.
-
-    The unique key is ``(region, crop, date)`` where *date* is today at
-    midnight UTC.  If a document already exists for today it is updated
-    with the latest values; otherwise a new document is inserted.
-
-    Parameters
-    ----------
-    region:
-        Region name (will be lower-cased).
-    crop:
-        Crop name (will be lower-cased).
-    total_supply_kg:
-        Total supply in kilograms for the day.
-    listing_count:
-        Number of active crop listings contributing to the supply.
-
-    Returns
-    -------
-    dict
-        Operation result with ``success``, ``region``, ``crop``,
-        ``date``, and ``upserted`` flag.
-    """
-    try:
-        region_key = region.strip().lower()
-        crop_key = crop.strip().lower()
-
-        today = datetime.datetime.utcnow().replace(
-            hour=0, minute=0, second=0, microsecond=0,
-        )
-
-        filter_doc = {
-            "region": region_key,
-            "crop": crop_key,
-            "date": today,
-        }
-        update_doc = {
-            "$set": {
-                "total_supply_kg": total_supply_kg,
-                "listing_count": listing_count,
-                "recorded_at": datetime.datetime.utcnow(),
-            },
-            "$setOnInsert": {
-                "region": region_key,
-                "crop": crop_key,
-                "date": today,
-            },
-        }
-
-        result = await supply_history_collection.update_one(
-            filter_doc, update_doc, upsert=True,
-        )
-
-        return {
-            "success": True,
-            "region": region_key,
-            "crop": crop_key,
-            "date": today.isoformat(),
-            "upserted": result.upserted_id is not None,
-            "message": (
-                "New supply record created"
-                if result.upserted_id
-                else "Existing supply record updated"
-            ),
-        }
-    except PyMongoError as e:
-        return {"success": False, "error": f"Database error: {e}"}
-    except Exception as e:
-        return {"success": False, "error": str(e)}
+async def record_supply(region: str, crop: str, total_supply_kg: float, listing_count: int) -> None:
+    """Saves today's total. A second call on the same Indian day replaces it."""
+    key = {"region": region.strip().lower(), "crop": crop.strip().lower(), "date": _day(india_today())}
+    values = {"total_supply_kg": total_supply_kg, "listing_count": listing_count, "recorded_at": utc_now()}
+    if not settings.uses_local_storage:
+        await supply_history_collection.update_one(key, {"$set": values}, upsert=True)
+        return
+    key["date"], values["recorded_at"] = key["date"].isoformat(), values["recorded_at"].isoformat()
+    with _lock:
+        others = [day for day in _load() if any(day[name] != key[name] for name in key)]
+        STORE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        STORE_PATH.write_text(json.dumps([*others, {**key, **values}], indent=2), encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------
-# 2. get_supply_history
+# 2. Reading
 # ---------------------------------------------------------------------------
-async def get_supply_history(
-    region: str,
-    crop: str,
-    days: int = 30,
-) -> list[dict[str, Any]]:
-    """Return the last *days* of supply history for *region* / *crop*.
+async def get_supply_history(region: str, crop: str, days: int = 30) -> list[dict[str, Any]]:
+    """The last *days* days, oldest first, as {date, total_supply_kg, listing_count}."""
+    pair = {"region": region.strip().lower(), "crop": crop.strip().lower()}
+    first = _day(india_today() - datetime.timedelta(days=days))
+    if settings.uses_local_storage:
+        with _lock:
+            found = [day for day in _load() if day["date"] >= first.isoformat()
+                     and day["region"] == pair["region"] and day["crop"] == pair["crop"]]
+        found.sort(key=lambda day: day["date"])
+    else:
+        cursor = supply_history_collection.find({**pair, "date": {"$gte": first}}).sort("date", ASCENDING)
+        found = [{**day, "date": day["date"].isoformat()} async for day in cursor]
+    return [{key: day[key] for key in ("date", "total_supply_kg", "listing_count")} for day in found]
 
-    Parameters
-    ----------
-    region:
-        Region name (will be lower-cased).
-    crop:
-        Crop name (will be lower-cased).
-    days:
-        Number of days of history to retrieve (default 30).
 
-    Returns
-    -------
-    list[dict]
-        List of ``{date, total_supply_kg, listing_count}`` dicts sorted
-        by date ascending.
-    """
-    try:
-        region_key = region.strip().lower()
-        crop_key = crop.strip().lower()
-
-        cutoff = datetime.datetime.utcnow().replace(
-            hour=0, minute=0, second=0, microsecond=0,
-        ) - datetime.timedelta(days=days)
-
-        cursor = supply_history_collection.find(
-            {
-                "region": region_key,
-                "crop": crop_key,
-                "date": {"$gte": cutoff},
-            },
-            {
-                "_id": 0,
-                "date": 1,
-                "total_supply_kg": 1,
-                "listing_count": 1,
-            },
-        ).sort("date", ASCENDING)
-
-        results: list[dict[str, Any]] = []
-        async for doc in cursor:
-            results.append({
-                "date": doc["date"].isoformat(),
-                "total_supply_kg": doc["total_supply_kg"],
-                "listing_count": doc["listing_count"],
-            })
-
-        return results
-    except PyMongoError:
-        return []
-    except Exception:
-        return []
+async def recent_pairs(days: int) -> list[tuple[str, str]]:
+    """Every (region, crop) that had supply in the last *days* days."""
+    first = _day(india_today() - datetime.timedelta(days=days))
+    if settings.uses_local_storage:
+        with _lock:
+            return list(dict.fromkeys(
+                (day["region"], day["crop"]) for day in _load()
+                if day["date"] >= first.isoformat() and day["total_supply_kg"] > 0))
+    cursor = supply_history_collection.aggregate([
+        {"$match": {"date": {"$gte": first}, "total_supply_kg": {"$gt": 0}}},
+        {"$group": {"_id": {"region": "$region", "crop": "$crop"}}},
+    ])
+    return [(row["_id"]["region"], row["_id"]["crop"]) async for row in cursor]
 
 
 # ---------------------------------------------------------------------------
