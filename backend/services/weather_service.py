@@ -68,7 +68,11 @@ def daily_summary(slots: list[dict]) -> list[dict]:
     days = []
     for date in sorted({slot["date"] for slot in slots})[:FORECAST_DAYS]:
         of_day = [slot for slot in slots if slot["date"] == date]
+        # A wet day is described by its wettest period, not by the most common one.
+        wettest = max(of_day, key=lambda s: s["rainfall"])
         condition, group = Counter((s["condition"], s["condition_group"]) for s in of_day).most_common(1)[0][0]
+        if wettest["rainfall"] > 0:
+            condition, group = wettest["condition"], wettest["condition_group"]
         days.append({
             "date": date.isoformat(),
             "temp_max": round(max(s["temp"] for s in of_day), 1),

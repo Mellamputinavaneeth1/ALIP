@@ -13,11 +13,11 @@ Every module has code, and much of it is good. The main problems are missing lin
 
 | # | Module | Status | Biggest gap |
 |---|---|---|---|
-| 0 | Setup and shared parts | Backend done | The frontend has not been built, because Node.js is not installed |
-| 1 | Authentication | Backend done | The screens have not been run, because Node.js is not installed |
-| 2 | Crop recommendation | Backend done, except sourced soil data | Soil and rainfall are unsourced estimates, so results by location are weak. The screen has not been run. |
+| 0 | Setup and shared parts | Done | The frontend builds with Node.js 26 |
+| 1 | Authentication | Done | Not tried with a real MongoDB database |
+| 2 | Crop recommendation | Done, except sourced soil data | Soil and rainfall are unsourced estimates, so results by location are weak |
 | 3 | Disease detection | Blocked | The trained model file is not in the repository |
-| 4 | Weather advisory | Backend done | The screen has not been run, and live weather and Gemini have not been tried with real keys |
+| 4 | Weather advisory | Done | Live weather and Gemini have not been tried with real keys |
 | 5 | Market operations | Partly done | Listings have no owner and little validation |
 | 6 | Notifications | Partly done | No polling, no saved history shown, no farmer access |
 | 7 | Demand analysis | Partly done | 45% of the ranking score is the same for every destination |
@@ -47,7 +47,7 @@ A module is done only when its acceptance checks pass, its automated tests pass,
 
 ### What the project owner needs to supply
 
-- Node.js installed on this computer (it is not installed now).
+- Node.js installed on this computer (done, version 26).
 - A MongoDB Atlas connection string, an OpenWeatherMap key and a Gemini key. Type these into `backend/.env` yourself. They must never be committed or pasted into chat.
 - For Module 3: the trained `.pt` file, or approval to download the PlantVillage images and train again.
 
@@ -129,7 +129,8 @@ A module is done only when its acceptance checks pass, its automated tests pass,
 - The local account file is used only with `STORAGE_MODE=local` (task 1.6). If MongoDB is down in normal use, login returns 503.
 - `farmer_data` and `broker_data` were removed (task 1.9). Broker storage is part of the user record.
 - Failed logins are counted in memory, per server process.
-- Not checked: the screens in a browser, and accounts in a real MongoDB database.
+- Registration, login, logout and page access by role were checked in a browser.
+- Not checked: accounts in a real MongoDB database.
 
 **Acceptance checks**
 
@@ -172,7 +173,7 @@ A module is done only when its acceptance checks pass, its automated tests pass,
 
 **Result**
 
-- All three acceptance checks pass in the backend tests. The screen was only checked for syntax, because Node.js is not installed.
+- All three acceptance checks pass in the backend tests. All three tabs of the screen were run in a browser.
 - The retrained Random Forest scores 99.3% accuracy on 440 held-out rows of its own dataset. The full results are in `backend/data/crop_model_info.json`. This is not accuracy on real farms.
 - **Results by location are still weak.** The soil and rainfall estimates rarely resemble the training data, so many places get mango, coconut or muskmelon whatever really grows there. Even a high probability, such as 80% for mango in Guntur, is not reliable. Better regional data (task 2.3) is the main fix.
 - The regional model never found a district's own history before, because two tables used different district IDs. It showed national averages instead. This is fixed. It covers 8 states and records up to 2014.
@@ -251,7 +252,7 @@ A module is done only when its acceptance checks pass, its automated tests pass,
 
 **Result**
 
-- All three acceptance checks pass in the backend tests. The screen was only checked for syntax, because Node.js is not installed.
+- All three acceptance checks pass in the backend tests. The screen was run in a browser with sample weather, also at phone size.
 - All limits are in `backend/config/weather_limits.py`. It marks the ones that the document does not give, such as how fast the temperature score falls and what counts as heavy rain. **These need agreement before the final report.**
 - Problems found and fixed that were not listed above:
   - Forecast times were treated as Indian time but are in UTC, so spraying times were 5½ hours wrong.
@@ -352,6 +353,7 @@ A module is done only when its acceptance checks pass, its automated tests pass,
 | Weather risk checks rain only, at the midpoint and destination. The document needs rain, wind and temperature at the source too. | `weather_risk_service.py:369` |
 | Seasonal data covers 9 crops, not 10 | `seasonal_context_service.py` |
 | Every shipment from the screen is saved under "demo", because it reads a value that is never set | `DemandAnalysis.js:115` |
+| Seen in the browser for 50,000 kg of rice in Guntur: the local need is only 374 kg, all five markets score 50, the ROI column is empty and the table is cut off on the right | `DemandAnalysis.js`, market ranking |
 | There is no screen to view shipments, update their status or rate brokers. The backend parts exist. | `api.js` |
 | Shipment status can jump in any direction, for example from delivered back to pending | `shipment_service.py:138` |
 | Anyone can rate anyone, repeatedly, without a completed deal | `reliability_service.py:205` |

@@ -129,12 +129,14 @@ def test_spray_window_is_in_daytime_and_skips_bad_periods(dashboard, fake_weathe
 
 def test_rain_later_today(dashboard, fake_weather):
     fake_weather.steps[2]["rain"] = {"3h": 6}  # 11:30 to 14:30 today
+    fake_weather.steps[2]["weather"] = [{"main": "Rain", "description": "moderate rain"}]
     result = dashboard().json()
     status = {name: op["status"] for name, op in result["operations"].items()}
     assert status == {"spraying": "safe", "irrigation": "unsafe", "fertilizer": "unsafe",
                       "harvesting": "unsafe", "field_work": "warning"}
     # 08:30 to 11:30 is dry, but the rain after it would wash the spray off.
     assert result["best_spray_window"]["start"] == "2026-01-02T14:30:00+05:30"
+    assert [day["condition_group"] for day in result["forecast"][:2]] == ["Rain", "Clear"]
     assert result["current"]["rain_today"] == 6 and result["forecast"][0]["rainfall"] == 6
 
 

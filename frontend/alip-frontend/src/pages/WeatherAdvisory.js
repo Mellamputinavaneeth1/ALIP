@@ -230,7 +230,7 @@ function WeatherCanvas({ wx, isNightMode }) {
       ctx.fillStyle = isNight ? '#081729' : '#1d5a2b';
       ctx.beginPath();
       ctx.moveTo(0, horizonY + 25);
-      for (let x = 0; x <= W; x += 40) {
+      for (let x = 0; x < W + 40; x += 40) {
         ctx.lineTo(x, horizonY + 25 + Math.sin(x / 140) * 14);
       }
       ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
@@ -239,7 +239,7 @@ function WeatherCanvas({ wx, isNightMode }) {
       ctx.fillStyle = isNight ? '#050f1d' : '#13401d';
       ctx.beginPath();
       ctx.moveTo(0, horizonY + 45);
-      for (let x = 0; x <= W; x += 35) {
+      for (let x = 0; x < W + 35; x += 35) {
         ctx.lineTo(x, horizonY + 45 + Math.cos(x / 110) * 10);
       }
       ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
