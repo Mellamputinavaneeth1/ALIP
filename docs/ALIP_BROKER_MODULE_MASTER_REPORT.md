@@ -1,5 +1,20 @@
 # ALIP Master Architecture & Technical Report: Broker Module
 
+> [!WARNING]
+> **Older report, corrected on 30 December 2026.** It describes the plan of October 2026, and parts of it were never built. The current description is [ALIP_Complete_Project_Documentation.md](ALIP_Complete_Project_Documentation.md). If the two differ, that one is right.
+>
+> | This report says | Finished system |
+> |---|---|
+> | Demand model: R² about 0.94, with season and month | R² 0.887 against a population estimate, not real demand. Season and month are not inputs |
+> | Unusual supply from Z 1.0 and 2.0 | Levels start at 1.5, 2.5 and 3.5 |
+> | Supply limits of 200 and 500 kg | A region is compared with its own last 30 days |
+> | Brokers can add listings | Only farmers can add listings |
+> | Excluded without a storage facility | Unknown storage gets a neutral score. Excluded are places above 500 km, with saturation from 1.2, or with critical weather for tier 1 crops |
+> | Prices and demand feed the crop recommendation | The crop recommendation uses only soil, weather and season |
+> | Live or real-time market data, high returns | Prices are entered by hand (29 December 2026). Demand is estimated. No returns were measured |
+> | 45+ mandis | 51 regions, with straight-line distances |
+> | Dispatch in one click | The receiving broker accepts first, and also confirms the arrival |
+
 **Platform:** AgriLink Intelligence Platform (ALIP)  
 **Module:** Commercial Broker & Commodity Trading Intelligence Engine  
 **System Version:** `v2.1-hybrid`  
@@ -193,7 +208,7 @@ erDiagram
 
 ## 4. Feature 1: Broker Dashboard & Market Overview
 
-The Broker Dashboard (`/broker`, [BrokerDashboard.js](file:///D:/ALIP-TOTAL/ALIP/frontend/alip-frontend/src/pages/BrokerDashboard.js)) serves as the command center for commercial traders:
+The Broker Dashboard (`/broker`, [BrokerDashboard.js](../frontend/alip-frontend/src/pages/BrokerDashboard.js)) serves as the command center for commercial traders:
 
 ### Core Capabilities
 - **Market KPI Cards:**
@@ -205,14 +220,14 @@ The Broker Dashboard (`/broker`, [BrokerDashboard.js](file:///D:/ALIP-TOTAL/ALIP
   - 📊 **Demand Analysis:** Comprehensive redistribution planning and 7-factor destination ranking.
   - 📦 **All Listings:** Master searchable directory of farmer harvest batches.
   - 🗺️ **Regional Supply:** Geospatial inventory explorer by mandi.
-  - ➕ **Add Crop Listing:** Broker-initiated bulk crop listing intake.
+  - 🚚 **My Shipments:** Send, receive and rate shipments.
   - 🔔 **Notifications:** Real-time push feed for market anomalies and supply spikes.
 
 ---
 
 ## 5. Feature 2: 7-Factor Weighted Market Ranking Engine
 
-When an oversupplied mandi is selected for liquidation, the ranking engine ([market_ranking_service.py](file:///D:/ALIP-TOTAL/ALIP/backend/services/market_ranking_service.py)) evaluates candidate destinations within reachable transit range ($\le 500\text{ km}$) using seven independent economic, logistical, and environmental vectors.
+When an oversupplied mandi is selected for liquidation, the ranking engine ([market_ranking_service.py](../backend/services/market_ranking_service.py)) evaluates candidate destinations within reachable transit range ($\le 500\text{ km}$) using seven independent economic, logistical, and environmental vectors.
 
 ### 5.1 Mathematical Composite Formulation
 
@@ -341,7 +356,7 @@ The composite score maps directly to actionable trading verdicts and UI badges:
 
 ## 6. Feature 3: Predictive Demand & Anomaly Analytics
 
-Predictive demand analytics ([demand_ml_service.py](file:///D:/ALIP-TOTAL/ALIP/backend/services/demand_ml_service.py)) replaces static gut-feeling decisions with statistical machine learning:
+Predictive demand analytics ([demand_ml_service.py](../backend/services/demand_ml_service.py)) replaces static gut-feeling decisions with statistical machine learning:
 
 ```mermaid
 flowchart LR
@@ -376,9 +391,9 @@ flowchart LR
 
 Traditional agricultural systems use static thresholds (e.g., *"Nashik absorbs 500 tonnes of onions"*). In reality, demand is highly elastic and seasonal.
 
-- **Algorithm:** `Gradient Boosting Regressor` (100 estimators, max depth 4, learning rate 0.1, 5-fold CV $R^2 \approx 0.94$).
+- **Algorithm:** `Gradient Boosting Regressor` (100 estimators, max depth 4, learning rate 0.1, $R^2 = 0.887$ on regions left out of training, against a population estimate).
 - **Features Vector:**
-  $$\mathbf{x} = \begin{bmatrix} \text{crop\_id}, & \text{season\_id}, & \text{region\_type\_id}, & \text{population\_density}, & \text{market\_size\_id}, & \text{calendar\_month} \end{bmatrix}$$
+  $$\mathbf{x} = \begin{bmatrix} \text{crop}, & \text{region\_type}, & \text{population\_density}, & \text{market\_size}, & \text{population}, & \text{use\_per\_person} \end{bmatrix}$$
 - **Output:** Predicted daily capacity $\hat{T}_{\text{crop}} \text{ (kg)}$:
   $$\text{Oversupply Ratio } (R) = \frac{\text{Current Daily Supply (kg)}}{\hat{T}_{\text{crop}}}$$
 
@@ -386,19 +401,19 @@ Traditional agricultural systems use static thresholds (e.g., *"Nashik absorbs 5
 
 ### 6.2 Statistical Z-Score Anomaly Detector
 
-To determine if an influx is an ordinary daily fluctuation or a systemic harvest glut, the engine ([supply_history_service.py](file:///D:/ALIP-TOTAL/ALIP/backend/services/supply_history_service.py)) computes the statistical standardized deviation against the trailing 30-day rolling baseline:
+To determine if an influx is an ordinary daily fluctuation or a systemic harvest glut, the engine ([supply_history_service.py](../backend/services/supply_history_service.py)) computes the statistical standardized deviation against the trailing 30-day rolling baseline:
 
 $$Z = \frac{Q_{\text{current}} - \mu_{30}}{\sigma_{30}}$$
 
-- **$Z < 1.0$ (`Normal`):** Typical variation within historical boundaries.
-- **$1.0 \le Z < 2.0$ (`Elevated`):** Unusually high arrivals; early warning for brokers to prepare outbound fleets.
-- **$Z \ge 2.0$ (`Critical Anomaly`):** Severe market shock (>97.7th percentile of historical arrivals). Automated oversupply alerts trigger immediately.
+- **$|Z| < 1.5$ (`Normal`):** Typical variation within historical boundaries.
+- **$1.5 \le |Z| < 2.5$ (`Elevated`), $2.5 \le |Z| < 3.5$ (`Significant`):** Unusually high arrivals; early warning for brokers to prepare outbound fleets.
+- **$|Z| \ge 3.5$ (`Critical`):** Far from the usual supply of the last 30 days.
 
 ---
 
 ### 6.3 Multi-Signal 1–10 Urgency Scorer
 
-The Urgency Engine ([urgency_service.py](file:///D:/ALIP-TOTAL/ALIP/backend/services/urgency_service.py)) integrates supply volume, statistical anomaly, arrival velocity, perishability, and time pressure into an integer urgency index $U \in [1, 10]$:
+The Urgency Engine ([urgency_service.py](../backend/services/urgency_service.py)) integrates supply volume, statistical anomaly, arrival velocity, perishability, and time pressure into an integer urgency index $U \in [1, 10]$:
 
 $$\text{Raw Score} = \Big(\underbrace{\min(9.0, 3.0 \cdot R)}_{\text{Base Ratio}} + \underbrace{\min(2.0, 0.5 \cdot Z)}_{\text{Z-Score Boost}} + \underbrace{\Delta_{\text{trend}}}_{\text{Trend Boost}} + \underbrace{\Delta_{\text{time}}}_{\text{Time Boost}}\Big) \times M_{\text{tier}}$$
 
@@ -425,7 +440,7 @@ Where:
 
 ### 6.4 7-Day Price Trajectory & Decay Engine
 
-Under unaddressed oversupply conditions, produce value depreciates daily. The price decay engine ([price_trajectory_service.py](file:///D:/ALIP-TOTAL/ALIP/backend/services/price_trajectory_service.py)) models this decay over a 7-day projection horizon:
+Under unaddressed oversupply conditions, produce value depreciates daily. The price decay engine ([price_trajectory_service.py](../backend/services/price_trajectory_service.py)) models this decay over a 7-day projection horizon:
 
 $$P(d) = \max\left(P_{\text{floor}}, P_{\text{base}} \cdot \left[1 - \text{Rate}_{\text{decay}} \cdot \left(\frac{d}{6}\right)^{1 + 0.15 \cdot (R - 1)} \cdot A_{\text{tier}}\right]\right)$$
 
@@ -447,7 +462,7 @@ $$d_{\text{breakeven}} = \min \left\{ d \in \{0, \dots, 6\} \;\Big|\; \text{Loss
 
 ### 6.5 Seasonal Harvest Wave Context Engine
 
-Harvests follow predictable agro-ecological waves across Indian latitudes. The seasonal context engine ([seasonal_context_service.py](file:///D:/ALIP-TOTAL/ALIP/backend/services/seasonal_context_service.py)) cross-references current arrivals against macro-calendar dynamics:
+Harvests follow predictable agro-ecological waves across Indian latitudes. The seasonal context engine ([seasonal_context_service.py](../backend/services/seasonal_context_service.py)) cross-references current arrivals against macro-calendar dynamics:
 - **Peak Influx Wave:** Mandi arrivals represent the primary seasonal crest. High oversupply is expected; long-distance inter-state redistribution is essential.
 - **Late Harvest Tail:** Arrivals are tapering off. Short-term gluts will self-correct within 7–10 days; long-distance shipping should be limited.
 - **Off-Season Anomaly:** Unseasonal glut caused by localized microclimate shifts or delayed arrivals. High price premiums available in distant metropolitan centers.
@@ -456,7 +471,7 @@ Harvests follow predictable agro-ecological waves across Indian latitudes. The s
 
 ## 7. Feature 4: Freight Logistics & Route Dispatch Engine
 
-Redistribution recommendations are only as useful as their physical execution. ALIP incorporates a full freight logistics calculation engine ([shipment_service.py](file:///D:/ALIP-TOTAL/ALIP/backend/services/shipment_service.py), [region_service.py](file:///D:/ALIP-TOTAL/ALIP/backend/services/region_service.py)).
+Redistribution recommendations are only as useful as their physical execution. ALIP incorporates a full freight logistics calculation engine ([shipment_service.py](../backend/services/shipment_service.py), [region_service.py](../backend/services/region_service.py)).
 
 ### 7.1 Spatial Distance Matrix (45+ Indian Mandis)
 
@@ -535,14 +550,14 @@ $$\text{Logistics ROI} = \frac{\text{Preserved Value Gain per 100 kg}}{\text{Fre
 
 ### 7.4 One-Click Shipment Dispatch & Modal
 
-In the Demand Analysis UI ([DemandAnalysis.js](file:///D:/ALIP-TOTAL/ALIP/frontend/alip-frontend/src/pages/DemandAnalysis.js)), brokers do not simply look at charts — they execute:
+In the Demand Analysis UI ([DemandAnalysis.js](../frontend/alip-frontend/src/pages/DemandAnalysis.js)), brokers do not simply look at charts — they execute:
 1. Clicking **`🚚 Initiate Dispatch`** on any ranked destination card opens the **Shipment Dispatch Modal**.
 2. Automatically pre-fills:
    - Source Mandi & Destination Mandi
    - Safe Dispatched Quantity (auto-capped by destination saturation)
    - Calculated Haul Distance ($d_{\text{km}}$) & Freight Quote (₹)
    - Agreed Price (₹/kg) and Delivery Window (Days)
-3. Submitting triggers `POST /market/demand/initiate-shipment`:
+3. Submitting triggers `POST /market/shipments`:
    - Persists the record to `shipment_log` collection in MongoDB.
    - Emits an active waybill ID.
    - Automatically deducts the allocated tonnage from local excess.
@@ -552,20 +567,18 @@ In the Demand Analysis UI ([DemandAnalysis.js](file:///D:/ALIP-TOTAL/ALIP/fronte
 
 ## 8. Feature 5: Regional Supply Explorer
 
-The Regional Supply Explorer (`/supply`, [RegionalSupply.js](file:///D:/ALIP-TOTAL/ALIP/frontend/alip-frontend/src/pages/RegionalSupply.js)) provides comprehensive inventory transparency across trading mandis:
+The Regional Supply Explorer (`/supply`, [RegionalSupply.js](../frontend/alip-frontend/src/pages/RegionalSupply.js)) provides comprehensive inventory transparency across trading mandis:
 
 - **Mandi Search & Quick Select:** Instant lookup for major hubs (Hyderabad, Chennai, Mumbai, Delhi, Bangalore).
 - **Categorical Supply Status Gauges:**
-  - 🔴 **High Supply ($> 500\text{ kg}$):** Potential oversupply risk; prime candidate for outbound arbitrage.
-  - 🟡 **Medium Supply ($200\text{–}500\text{ kg}$):** Balanced commercial trading range.
-  - 🟢 **Low Supply ($< 200\text{ kg}$):** Deficit condition; prime destination for incoming cargo.
+  - Higher, usual or lower than the region's own last 30 days. With fewer than 7 recorded days it says "not enough data".
 - **Aggregated Commodity Breakdowns:** Displays all available crop types, total metric tonnage, active listing count, and average farmer asking prices.
 
 ---
 
 ## 9. Feature 6: Master Crop Marketplace Directory
 
-The Marketplace Directory (`/listings`, [AllListings.js](file:///D:/ALIP-TOTAL/ALIP/frontend/alip-frontend/src/pages/AllListings.js)) acts as the primary procurement pipeline connecting brokers with farm-gate harvests:
+The Marketplace Directory (`/listings`, [AllListings.js](../frontend/alip-frontend/src/pages/AllListings.js)) acts as the primary procurement pipeline connecting brokers with farm-gate harvests:
 
 - **Real-Time Synchronous Query:** Fetches all available listings via `GET /market/listings`.
 - **Multi-Vector Filter Engine:**
@@ -579,7 +592,7 @@ The Marketplace Directory (`/listings`, [AllListings.js](file:///D:/ALIP-TOTAL/A
 
 ## 10. Feature 7: Automated Market Alerting Engine
 
-The Alerting Engine (`/notifications`, [Notifications.js](file:///D:/ALIP-TOTAL/ALIP/frontend/alip-frontend/src/pages/Notifications.js)) monitors incoming arrival velocities to alert brokers before price collapses happen:
+The Alerting Engine (`/notifications`, [Notifications.js](../frontend/alip-frontend/src/pages/Notifications.js)) monitors incoming arrival velocities to alert brokers before price collapses happen:
 
 - **Alert Categorization:**
   - 📈 **Oversupply Anomaly ($Z \ge 2.0$ or $R \ge 1.5$):** Alerts brokers of impending local gluts requiring emergency liquidation fleets.
@@ -596,16 +609,16 @@ Every commercial transaction and redistribution movement adheres to a determinis
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Pending : Broker creates shipment via One-Click Modal (POST /initiate-shipment)
+    [*] --> Pending : Broker creates shipment via One-Click Modal (POST /market/shipments)
     
-    Pending --> In_Transit : Logistics fleet picks up cargo from mandi (PATCH /status/in_transit)
-    Pending --> Cancelled : Deal cancelled by mutual agreement (PATCH /status/cancelled)
+    Pending --> In_Transit : Logistics fleet picks up cargo from mandi (POST .../send)
+    Pending --> Cancelled : Either broker cancels (POST .../cancel)
     
-    In_Transit --> Delivered : Truck reaches destination mandi & passes QA (PATCH /status/delivered)
-    In_Transit --> Cancelled : Major road washout / accident (PATCH /status/cancelled)
+    In_Transit --> Delivered : Truck reaches destination mandi & passes QA (POST .../deliver)
+    In_Transit --> Cancelled : Sender cancels (POST .../cancel)
     
     Delivered --> Deal_Settled : System sets actual_delivery timestamp & unlocks Rating Modal
-    Deal_Settled --> [*] : Both brokers submit peer ratings (POST /rate-broker)
+    Deal_Settled --> [*] : Both brokers submit peer ratings (POST .../rating)
 ```
 
 ### State Definitions & Auditing Triggers
@@ -613,7 +626,7 @@ stateDiagram-v2
 2. **`in_transit`:** Cargo moving on highway. En-route weather monitoring active.
 3. **`delivered`:** Cargo accepted at destination warehouse. Automatic timestamp capture (`actual_delivery = datetime.utcnow()`).
 4. **`cancelled`:** Trip aborted. Allocated tonnage automatically restored to source inventory and cleared from destination saturation buffer.
-5. **`Deal_Settled`:** Triggers peer rating engine ([reliability_service.py](file:///D:/ALIP-TOTAL/ALIP/backend/services/reliability_service.py)) updating broker reliability scores ($1\text{–}5\star$).
+5. **`Deal_Settled`:** Triggers peer rating engine ([reliability_service.py](../backend/services/reliability_service.py)) updating broker reliability scores ($1\text{–}5\star$).
 
 ---
 
@@ -661,7 +674,7 @@ sequenceDiagram
 | :--- | :--- | :--- | :--- |
 | **Farmer: Crop Listing** | `POST /market/listing/add` | **Broker: Regional Supply** | Instantly increases local mandi supply tonnage, recalculates dynamic oversupply ratio, and triggers Z-score anomaly scans. |
 | **Broker: Demand Engine** | High Mandi Prices in Metro Hubs | **Farmer: Crop Recommendation** | Informs macro-priors and price advantage heuristics, guiding farmers to sow deficit crops rather than flooding saturated crops. |
-| **Broker: Shipment Dispatch** | `POST /demand/initiate-shipment` | **Farmer: Marketplace** | Marks farmer lots as `in_transit`, preventing duplicate sales and assuring farmers of confirmed procurement. |
+| **Broker: Shipment Dispatch** | `POST /market/shipments` | **Broker: My Shipments** | Uses up the bought quantity, so it cannot be sent twice. The farmer's listing does not change. |
 | **Farmer: Disease Scan** | Severe Fungal Infection Logged | **Broker: Quality Assessment** | Notifies brokers of localized crop disease outbreaks in source clusters, alerting them to verify quality grades before contracting. |
 
 ---
@@ -686,24 +699,22 @@ The Broker Module exposes a clean, fully documented REST API mounted across `/ma
 
 | HTTP Method | Route Endpoint | Primary Request Parameters / Payload | Target Service | Success Response Payload Schema |
 | :--- | :--- | :--- | :--- | :--- |
-| **GET** | `/market/summary` | None | `market_service.py` | `{"success": true, "total_listings": 42, "total_supply_kg": 185000, "oversupply_alerts": 3, "undersupply_alerts": 2}` |
-| **GET** | `/market/listings` | None | `market_service.py` | `{"success": true, "total": 42, "listings": [{"farmer_name", "location", "crop_name", "quantity_kg", "target_price", "phone", "status"}]}` |
-| **GET** | `/market/supply/{region}` | `region` (path str) | `market_service.py` | `{"success": true, "region": "Hyderabad", "crops": [{"crop", "total_kg", "listing_count", "avg_price"}], "total_volume": 42000}` |
-| **GET** | `/market/demand/{region}` | `region` (path), `crop` (opt query) | `market_service.py` | `{"success": true, "region": "Nashik", "crop": "onion", "status": "oversupply", "threshold_kg": 12000, "current_kg": 24500}` |
-| **GET** | `/market/demand/analysis/{region}/{crop}/{supply_kg}` | `region`, `crop`, `supply_kg` (path); `truck_type`, `top_n`, `max_distance` (query) | `market_ranking_service.py` | `{"success": true, "current_state": {...}, "urgency": {...}, "price_trajectory": {...}, "destinations": [7-Factor Ranked Destinations], "allocation_summary": {...}}` |
-| **GET** | `/market/demand/threshold/{region}/{crop}` | `region`, `crop` (path str) | `demand_ml_service.py` | `{"success": true, "predicted_threshold_kg": 14200, "threshold_type": "ML-predicted", "model": "Gradient Boosting Regressor"}` |
-| **POST** | `/market/demand/trend/{region}/{crop}` | `region`, `crop` (path); `[300, 450, 600, 800, 1100]` (body list) | `demand_ml_service.py` | `{"success": true, "dynamic_threshold": 12000, "trend_analysis": {"trend": "increasing", "growth_rate_pct": 24.5}}` |
-| **GET** | `/market/demand/price-impact/{region}/{crop}/{supply_kg}` | `region`, `crop`, `supply_kg` (path) | `demand_ml_service.py` | `{"success": true, "price_impact": {"pct_price_change": -35.2, "estimated_price": 13.0, "loss_per_100kg": 700}, "redistribute_to": [...]}` |
-| **POST** | `/market/demand/initiate-shipment` | `{"broker_id", "source_region", "destination_region", "crop", "quantity_kg", "agreed_price", "truck_type"}` | `shipment_service.py` | `{"success": true, "message": "Shipment initiated successfully", "shipment": {"_id", "status": "pending", "initiated_at", ...}, "transport": {...}}` |
-| **PATCH** | `/market/demand/shipment/{id}/status/{new_status}` | `id`, `new_status` (`pending`, `in_transit`, `delivered`, `cancelled`) | `shipment_service.py` | `{"success": true, "shipment": {"_id", "status": "delivered", "actual_delivery": "2026-10-06T12:00:00Z"}}` |
-| **GET** | `/market/demand/shipments/{broker_id}` | `broker_id` (path str), `status` (opt query) | `shipment_service.py` | `{"success": true, "broker_id": "...", "shipments": [...], "total": 8}` |
-| **GET** | `/market/demand/transport-cost/{r1}/{r2}/{qty}` | `r1`, `r2`, `qty` (path); `truck_type` (query) | `shipment_service.py` | `{"success": true, "distance_km": 185.4, "truck_type": "medium", "rate_per_km": 35.0, "total_cost": 6489.0, "cost_per_100kg": 129.78}` |
-| **POST** | `/market/demand/rate-broker` | `{"deal_id", "rater_broker_id", "rated_broker_id", "stars": 5, "comment": "Excellent delivery"}` | `reliability_service.py` | `{"success": true, "message": "Rating recorded successfully"}` |
-| **GET** | `/market/demand/broker-reliability/{broker_id}` | `broker_id` (path str) | `reliability_service.py` | `{"success": true, "reliability_score": 92.4, "star_rating": 4.8, "total_deals": 18, "on_time_rate": 0.94}` |
-| **POST** | `/market/demand/record-supply` | `{"region", "crop", "total_supply_kg", "listing_count"}` | `supply_history_service.py` | `{"success": true, "snapshot_id": "..."}` |
-| **GET** | `/market/regions/all` | None | `region_service.py` | `{"success": true, "regions": ["Hyderabad", "Warangal", ...], "total": 45}` |
-| **GET** | `/market/regions/distance/{r1}/{r2}` | `r1`, `r2` (path str) | `region_service.py` | `{"success": true, "region1": "Nashik", "region2": "Pune", "distance_km": 208.5}` |
-| **GET** | `/notifications` | None | `notifications.py` | `{"success": true, "total": 14, "high_alerts": 3, "alerts": [{"id", "type": "oversupply", "severity": "high", "message", ...}]}` |
+| **GET** | `/market/summary` | - | - | Totals for the dashboard |
+| **GET** | `/market/listings` | - | - | Open listings, with filters and pages |
+| **POST** | `/market/listings/{listing_id}/interest` | - | - | Send a request to the farmer |
+| **GET** | `/market/listings/requests` | - | - | The broker's own requests |
+| **GET** | `/market/supply/{region}` | - | - | Supply in a region |
+| **GET** | `/market/demand/{region}` | - | - | Basic check against fixed limits |
+| **GET** | `/market/demand/threshold/{region}/{crop}` | - | - | Estimated need |
+| **GET** | `/market/demand/analysis/{region}/{crop}/{quantity_kg}` | - | - | Full analysis and ranking |
+| **GET** | `/market/shipments` | - | - | The broker's own shipments |
+| **POST** | `/market/shipments` | - | - | Create a shipment |
+| **POST** | `/market/shipments/{shipment_id}/{action}` | - | - | Accept, send, deliver or cancel |
+| **POST** | `/market/shipments/{shipment_id}/rating` | - | - | Rate the other broker |
+| **GET** | `/market/regions/all` | - | - | All regions |
+| **GET** | `/market/regions/distance/{region1}/{region2}` | - | - | Distance between two regions |
+| **GET** | `/notifications` | - | - | The user's own notifications |
+| **POST** | `/notifications/{notification_id}/read` | - | - | Mark one as read |
 
 ---
 
@@ -711,5 +722,5 @@ The Broker Module exposes a clean, fully documented REST API mounted across `/ma
 - **Lead Systems Engineer:** ALIP Implementation Agent
 - **Approved For:** Production Commercial Deployment `v2.1-hybrid`
 - **Cross-Checked Files:** 
-  - Backend: [market_ranking_service.py](file:///D:/ALIP-TOTAL/ALIP/backend/services/market_ranking_service.py), [demand_ml_service.py](file:///D:/ALIP-TOTAL/ALIP/backend/services/demand_ml_service.py), [urgency_service.py](file:///D:/ALIP-TOTAL/ALIP/backend/services/urgency_service.py), [price_trajectory_service.py](file:///D:/ALIP-TOTAL/ALIP/backend/services/price_trajectory_service.py), [shipment_service.py](file:///D:/ALIP-TOTAL/ALIP/backend/services/shipment_service.py), [region_routes.py](file:///D:/ALIP-TOTAL/ALIP/backend/routes/region_routes.py)
-  - Frontend: [BrokerDashboard.js](file:///D:/ALIP-TOTAL/ALIP/frontend/alip-frontend/src/pages/BrokerDashboard.js), [DemandAnalysis.js](file:///D:/ALIP-TOTAL/ALIP/frontend/alip-frontend/src/pages/DemandAnalysis.js), [RegionalSupply.js](file:///D:/ALIP-TOTAL/ALIP/frontend/alip-frontend/src/pages/RegionalSupply.js), [AllListings.js](file:///D:/ALIP-TOTAL/ALIP/frontend/alip-frontend/src/pages/AllListings.js), [Notifications.js](file:///D:/ALIP-TOTAL/ALIP/frontend/alip-frontend/src/pages/Notifications.js)
+  - Backend: [market_ranking_service.py](../backend/services/market_ranking_service.py), [demand_ml_service.py](../backend/services/demand_ml_service.py), [urgency_service.py](../backend/services/urgency_service.py), [price_trajectory_service.py](../backend/services/price_trajectory_service.py), [shipment_service.py](../backend/services/shipment_service.py), [region_routes.py](../backend/routes/region_routes.py)
+  - Frontend: [BrokerDashboard.js](../frontend/alip-frontend/src/pages/BrokerDashboard.js), [DemandAnalysis.js](../frontend/alip-frontend/src/pages/DemandAnalysis.js), [RegionalSupply.js](../frontend/alip-frontend/src/pages/RegionalSupply.js), [AllListings.js](../frontend/alip-frontend/src/pages/AllListings.js), [Notifications.js](../frontend/alip-frontend/src/pages/Notifications.js)

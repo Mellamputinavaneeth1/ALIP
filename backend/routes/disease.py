@@ -14,7 +14,7 @@ router = APIRouter(prefix="/disease", tags=["Disease Detection"])
 @router.post("/predict")
 async def detect_disease(
     file: UploadFile = File(...),
-    location: Optional[str] = Form(None),
+    location: Optional[str] = Form(None, max_length=100),
     user: dict = Depends(require_farmer),
 ):
     # Validate file type
@@ -32,8 +32,8 @@ async def detect_disease(
 
     if not result["success"]:
         raise HTTPException(
-            status_code=500,
-            detail=f"Prediction failed: {result['error']}"
+            status_code=result["status_code"],
+            detail=result["error"]
         )
 
     # If a disease was diagnosed, persist the scan record for Weather Advisory integration

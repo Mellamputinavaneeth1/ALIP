@@ -216,8 +216,13 @@ transform = transforms.Compose([
     )
 ])
 
+MODEL_READY = False       # True once the trained file is loaded
+MAX_PIXELS = 40_000_000   # a small file can unpack into a huge picture
+NOT_READY = "Disease detection is not available yet, because its trained model is missing."
+
 # ─── Load EfficientNet-B0 Model ────────────────────────────
 def load_disease_model():
+    global MODEL_READY
     print("Loading multi-crop disease model (EfficientNet-B0)...")
     model = efficientnet_b0(weights=None)
     in_features = model.classifier[1].in_features
@@ -234,12 +239,12 @@ def load_disease_model():
                 weights_only=True
             )
             model.load_state_dict(state_dict)
+            MODEL_READY = True
             print(f"Multi-crop disease model loaded from: {MODEL_PATH}")
         except Exception as e:
-            print(f"Error loading model: {e}")
-            print("Running in demo mode.")
+            print(f"Error loading model: {e}. Disease detection is off.")
     else:
-        print(f"Model not found at {MODEL_PATH}. Running in demo mode.")
+        print(f"Model not found at {MODEL_PATH}. Disease detection is off.")
 
     model.eval()
     return model
@@ -248,8 +253,16 @@ disease_model = load_disease_model()
 
 # ─── Predict Disease ───────────────────────────────────────
 async def predict_disease(image_bytes: bytes, location: str = None) -> dict:
+    if not MODEL_READY:  # an untrained model would invent a diagnosis
+        return {"success": False, "status_code": 503, "error": NOT_READY}
     try:
-        image        = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+        image = Image.open(io.BytesIO(image_bytes))
+        if image.width * image.height > MAX_PIXELS:
+            return {"success": False, "status_code": 400, "error": "This photo has too many pixels. Please use a smaller one."}
+        image = image.convert("RGB")
+    except Exception:
+        return {"success": False, "status_code": 400, "error": "This file is not a photo that can be read."}
+    try:
         input_tensor = transform(image).unsqueeze(0)
 
         with torch.no_grad():
@@ -266,6 +279,7 @@ async def predict_disease(image_bytes: bytes, location: str = None) -> dict:
             return {
                 "success":  False,
                 "rejected": True,
+                "status_code": 422,
                 "error":    (
                     f"Confidence too low ({confidence_score}%) or unsupported plant detected. "
                     "Please upload a clear, close-up photo of a single supported crop leaf. "
@@ -545,7 +559,6 @@ Use simple farmer-friendly language. Use bullet points for Action Plan, Preventi
         }
 
     except Exception as e:
-        return {
-            "success": False,
-            "error":   str(e)
-        }
+        # The details can contain paths and other internals, so they stay in the log
+        print(f"Disease detection failed: {e}")
+        return {"success": False, "status_code": 500, "error": "The photo could not be analysed. Please try again."}

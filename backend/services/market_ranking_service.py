@@ -9,7 +9,7 @@ import datetime
 
 from config.clock import india_today, utc_now
 from data.crops import BASE_PRICES, DEFAULT_TIER, PERISHABILITY_TIERS
-from data.market_info import state_price
+from data.market_info import is_harvest_time, state_price
 from data.regions import REGIONS, resolve_region
 from services import listing_store, reliability_service, shipment_store, supply_history_service, user_store
 from services.demand_ml_service import daily_need
@@ -311,7 +311,9 @@ async def rank_destinations(source_region: str, crop_name: str, quantity_kg: flo
         "truck_type": truck_type, "source": state, "source_price": source_price,
         "excess_kg": round(excess, 2), "message": _message(state, need["crop_label"].lower(), source, destinations, plan),
         "urgency": urgency, "price_trajectory": trajectory,
-        "seasonal_context": get_seasonal_context(crop, state["trend"], state["oversupplied"]),
+        "seasonal_context": get_seasonal_context(
+            crop, state["trend"], state["oversupplied"],
+            harvest_here=is_harvest_time(crop, REGIONS[source]["state"], today.month)),
         "destinations": destinations, "excluded": excluded, "allocation": plan,
     }
 

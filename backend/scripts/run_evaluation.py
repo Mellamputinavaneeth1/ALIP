@@ -1,9 +1,16 @@
+import asyncio
 import os
 import sys
 import json
+import tempfile
+from pathlib import Path
 import traceback
 import numpy as np
 from datetime import datetime
+
+# An empty platform: no real or invented listings, brokers or weather
+os.environ.update(STORAGE_MODE="local", LOCAL_DATA_DIR=tempfile.mkdtemp(prefix="alip-evaluation-"),
+                  WEATHER_API_KEY="", SECRET_KEY="x" * 32)
 
 # Add backend to path if needed
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
@@ -15,7 +22,9 @@ from ml.evaluation.crop_model_evaluation import (
     evaluate_shap_analysis
 )
 from ml import demand_training
-from services.ablation_study_service import run_full_ablation_study
+from services.ablation_study_service import run_study
+
+OUTPUT = Path(__file__).resolve().parents[1] / "evaluation" / "evaluation_report.json"
 
 def make_serializable(obj):
     if isinstance(obj, dict):
@@ -94,7 +103,7 @@ def run_evaluations():
     print("Running Ablation Study...")
     try:
         print(" - full ablation study")
-        report["ablation_study"]["full"] = run_full_ablation_study()
+        report["ablation_study"] = asyncio.run(run_study())
     except Exception as e:
         print(f"Error in ablation study: {e}")
         report["ablation_study"]["error"] = str(e)
@@ -126,7 +135,7 @@ def run_evaluations():
             "",
             "4. ABLATION STUDY FINDINGS",
             "--------------------------",
-            "Key findings on feature importance and module contribution.",
+            "How far the order of markets changes without each factor.",
             "Details in 'ablation_study' section.",
             "",
             "5. FEATURE IMPORTANCE",
@@ -143,10 +152,11 @@ def run_evaluations():
         report["publication_summary"] = f"Error generating summary: {e}"
 
     # 5. Save JSON Report
-    print("Saving report to evaluation_report.json...")
+    print(f"Saving report to {OUTPUT}...")
+    OUTPUT.parent.mkdir(exist_ok=True)
     try:
         serializable_report = make_serializable(report)
-        with open("evaluation_report.json", "w", encoding="ascii", errors="replace") as f:
+        with open(OUTPUT, "w", encoding="ascii", errors="replace") as f:
             json.dump(serializable_report, f, indent=4)
         print("Report saved successfully.")
     except Exception as e:

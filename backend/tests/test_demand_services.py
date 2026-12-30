@@ -129,6 +129,8 @@ def test_seasonal_patterns():
     assert growing["is_peak_month"] and not growing["self_correction_likely"]
     assert get_seasonal_context("rice", "stable", month=10)["self_correction_likely"]
     assert get_seasonal_context("potato", month=2)["is_peak_month"]
+    here = get_seasonal_context("tomato", month=12, harvest_here=True)
+    assert "harvest time" in here["reasoning"] and "unusual" not in here["recommendation"]
     december = get_seasonal_context("tomato", month=12)
     assert december["has_pattern"] and not december["is_peak_month"] and "January" in december["reasoning"]
     assert not get_seasonal_context("banana", month=5)["has_pattern"]

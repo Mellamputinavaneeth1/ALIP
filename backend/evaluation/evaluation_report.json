@@ -1,0 +1,432 @@
+{
+    "timestamp": "2026-12-30T22:51:52.090351",
+    "crop_recommendation": {
+        "kfold": {
+            "fold_5": {
+                "accuracy": {
+                    "mean": 0.9954545454545455,
+                    "std": 0.0024896479886598517
+                },
+                "precision_weighted": {
+                    "mean": 0.9957890594254231,
+                    "std": 0.002300139975789436
+                },
+                "recall_weighted": {
+                    "mean": 0.9954545454545455,
+                    "std": 0.0024896479886598517
+                },
+                "f1_weighted": {
+                    "mean": 0.9954465731102445,
+                    "std": 0.002494328365404797
+                },
+                "cohen_kappa": {
+                    "mean": 0.9952380952380953,
+                    "std": 0.002608202654786496
+                }
+            },
+            "fold_10": {
+                "accuracy": {
+                    "mean": 0.9959090909090909,
+                    "std": 0.003775738119508194
+                },
+                "precision_weighted": {
+                    "mean": 0.996418732782369,
+                    "std": 0.0032566364786602935
+                },
+                "recall_weighted": {
+                    "mean": 0.9959090909090909,
+                    "std": 0.003775738119508194
+                },
+                "f1_weighted": {
+                    "mean": 0.9958850293778525,
+                    "std": 0.0038035434258529444
+                },
+                "cohen_kappa": {
+                    "mean": 0.9957142857142858,
+                    "std": 0.003955535172818116
+                }
+            },
+            "feature_importances": {
+                "N": 0.11099316457031293,
+                "P": 0.15485372328254748,
+                "K": 0.17871632034288967,
+                "temperature": 0.07029639854991775,
+                "humidity": 0.2182444257639264,
+                "ph": 0.046572681589138076,
+                "rainfall": 0.2203232859012677
+            }
+        },
+        "noise_robustness": {
+            "0.0": {
+                "mean_accuracy": 0.9931818181818179,
+                "std_accuracy": 2.220446049250313e-16
+            },
+            "0.05": {
+                "mean_accuracy": 0.9809090909090908,
+                "std_accuracy": 0.004336087279167957
+            },
+            "0.1": {
+                "mean_accuracy": 0.9550000000000001,
+                "std_accuracy": 0.006081403709208937
+            },
+            "0.15": {
+                "mean_accuracy": 0.9075000000000001,
+                "std_accuracy": 0.0120282896567266
+            },
+            "0.2": {
+                "mean_accuracy": 0.8484090909090909,
+                "std_accuracy": 0.019016358768871783
+            },
+            "0.25": {
+                "mean_accuracy": 0.793409090909091,
+                "std_accuracy": 0.009229063865566791
+            }
+        },
+        "baseline_comparison": {
+            "models": {
+                "RandomForest": {
+                    "accuracy_mean": 0.9954545454545455,
+                    "accuracy_std": 0.0024896479886598517,
+                    "f1_mean": 0.9954465731102445,
+                    "f1_std": 0.002494328365404797,
+                    "fold_scores": [
+                        0.9954545454545455,
+                        0.9931818181818182,
+                        1.0,
+                        0.9954545454545455,
+                        0.9931818181818182
+                    ]
+                },
+                "SVM": {
+                    "accuracy_mean": 0.9781818181818182,
+                    "accuracy_std": 0.003692744729379966,
+                    "f1_mean": 0.9779930585585225,
+                    "f1_std": 0.0037381156295118304,
+                    "fold_scores": [
+                        0.9795454545454545,
+                        0.9818181818181818,
+                        0.975,
+                        0.9727272727272728,
+                        0.9818181818181818
+                    ]
+                },
+                "LogisticRegression": {
+                    "accuracy_mean": 0.9736363636363636,
+                    "accuracy_std": 0.001818181818181802,
+                    "f1_mean": 0.9736446387515141,
+                    "f1_std": 0.0016885535874182715,
+                    "fold_scores": [
+                        0.975,
+                        0.975,
+                        0.975,
+                        0.9727272727272728,
+                        0.9704545454545455
+                    ]
+                },
+                "KNN": {
+                    "accuracy_mean": 0.9809090909090908,
+                    "accuracy_std": 0.006523954588366978,
+                    "f1_mean": 0.9809671521909609,
+                    "f1_std": 0.006414638534928898,
+                    "fold_scores": [
+                        0.9840909090909091,
+                        0.9818181818181818,
+                        0.975,
+                        0.9727272727272728,
+                        0.990909090909091
+                    ]
+                }
+            },
+            "statistical_tests": {
+                "RF_vs_SVM": {
+                    "t_statistic": 6.084869844593311,
+                    "p_value": 0.0036874999999999985,
+                    "significant": true
+                },
+                "RF_vs_LogisticRegression": {
+                    "t_statistic": 18.82714897326571,
+                    "p_value": 4.686932553162875e-05,
+                    "significant": true
+                },
+                "RF_vs_KNN": {
+                    "t_statistic": 3.491486243775864,
+                    "p_value": 0.02508900133262788,
+                    "significant": true
+                }
+            }
+        },
+        "shap_analysis": {
+            "mean_abs_shap": {
+                "N": 0.025376053849944725,
+                "P": 0.024873640087730093,
+                "K": 0.02595993158482717,
+                "temperature": 0.009385715896683825,
+                "humidity": 0.03297562867093292,
+                "ph": 0.004424471687877127,
+                "rainfall": 0.02581172890862213
+            },
+            "feature_ranking": [
+                [
+                    "humidity",
+                    0.03297562867093292
+                ],
+                [
+                    "K",
+                    0.02595993158482717
+                ],
+                [
+                    "rainfall",
+                    0.02581172890862213
+                ],
+                [
+                    "N",
+                    0.025376053849944725
+                ],
+                [
+                    "P",
+                    0.024873640087730093
+                ],
+                [
+                    "temperature",
+                    0.009385715896683825
+                ],
+                [
+                    "ph",
+                    0.004424471687877127
+                ]
+            ],
+            "agronomic_validation": "Top features (humidity, K, rainfall) align with known agronomic factors for crop selection"
+        }
+    },
+    "demand_threshold": {
+        "model_evaluation": {
+            "what_this_measures": "How well each method copies the population estimate for regions left out of training. It is not accuracy against real demand.",
+            "rows": 510,
+            "regions": 51,
+            "crops": 10,
+            "method": "5-fold cross-validation, all rows of a region kept together",
+            "settings": {
+                "n_estimators": 100,
+                "max_depth": 4,
+                "learning_rate": 0.1,
+                "random_state": 42
+            },
+            "results": {
+                "gradient_boosting": {
+                    "r2": 0.8868,
+                    "r2_of_logs": 0.9818,
+                    "mae_kg_per_day": 31434.3,
+                    "rmse_kg_per_day": 134649.0,
+                    "median_error_percent": 4.6
+                },
+                "gradient_boosting_documented_inputs": {
+                    "r2": 0.4047,
+                    "r2_of_logs": 0.7062,
+                    "mae_kg_per_day": 122984.2,
+                    "rmse_kg_per_day": 308765.3,
+                    "median_error_percent": 51.0
+                },
+                "same_value_for_every_region": {
+                    "r2": 0.0044,
+                    "r2_of_logs": 0.1683,
+                    "mae_kg_per_day": 137841.4,
+                    "rmse_kg_per_day": 399297.1,
+                    "median_error_percent": 84.9
+                },
+                "linear_regression_on_logs": {
+                    "r2": 1.0,
+                    "r2_of_logs": 1.0,
+                    "mae_kg_per_day": 3.1,
+                    "rmse_kg_per_day": 9.4,
+                    "median_error_percent": 0.0
+                }
+            },
+            "known_regions": {
+                "r2": 0.9997,
+                "r2_of_logs": 0.9998,
+                "mae_kg_per_day": 2492.7,
+                "rmse_kg_per_day": 7097.8,
+                "median_error_percent": 1.4
+            },
+            "feature_importance": {
+                "crop": 0.0064,
+                "region_type": 0.0768,
+                "population_density": 0.0072,
+                "market_size": 0.0,
+                "population": 0.6325,
+                "kg_per_person_month": 0.2772
+            }
+        }
+    },
+    "ablation_study": {
+        "what_this_measures": "How far the order changes without a factor. 1 means the same order. It does not show that the order is right.",
+        "platform": "Empty: no listings, brokers or live weather, so nothing in the cases is invented.",
+        "cases": 20,
+        "markets_compared": 316,
+        "same_everywhere": [
+            "reliability",
+            "storage",
+            "weather",
+            "saturation"
+        ],
+        "without_factor": {
+            "demand_gap": {
+                "kendall_tau": 0.804,
+                "best_market_changed": "5 of 20"
+            },
+            "reliability": {
+                "kendall_tau": 1.0,
+                "best_market_changed": "0 of 20"
+            },
+            "price_advantage": {
+                "kendall_tau": 0.729,
+                "best_market_changed": "10 of 20"
+            },
+            "transport": {
+                "kendall_tau": 0.854,
+                "best_market_changed": "3 of 20"
+            },
+            "storage": {
+                "kendall_tau": 1.0,
+                "best_market_changed": "0 of 20"
+            },
+            "weather": {
+                "kendall_tau": 1.0,
+                "best_market_changed": "0 of 20"
+            },
+            "saturation": {
+                "kendall_tau": 1.0,
+                "best_market_changed": "0 of 20"
+            }
+        },
+        "changed_weight": {
+            "demand_gap": {
+                "-50%": {
+                    "kendall_tau": 0.951,
+                    "best_market_changed": "3 of 20"
+                },
+                "-25%": {
+                    "kendall_tau": 0.981,
+                    "best_market_changed": "1 of 20"
+                },
+                "+25%": {
+                    "kendall_tau": 0.993,
+                    "best_market_changed": "0 of 20"
+                },
+                "+50%": {
+                    "kendall_tau": 0.989,
+                    "best_market_changed": "0 of 20"
+                }
+            },
+            "reliability": {
+                "-50%": {
+                    "kendall_tau": 1.0,
+                    "best_market_changed": "0 of 20"
+                },
+                "-25%": {
+                    "kendall_tau": 1.0,
+                    "best_market_changed": "0 of 20"
+                },
+                "+25%": {
+                    "kendall_tau": 1.0,
+                    "best_market_changed": "0 of 20"
+                },
+                "+50%": {
+                    "kendall_tau": 1.0,
+                    "best_market_changed": "0 of 20"
+                }
+            },
+            "price_advantage": {
+                "-50%": {
+                    "kendall_tau": 0.977,
+                    "best_market_changed": "2 of 20"
+                },
+                "-25%": {
+                    "kendall_tau": 0.991,
+                    "best_market_changed": "1 of 20"
+                },
+                "+25%": {
+                    "kendall_tau": 0.975,
+                    "best_market_changed": "0 of 20"
+                },
+                "+50%": {
+                    "kendall_tau": 0.957,
+                    "best_market_changed": "2 of 20"
+                }
+            },
+            "transport": {
+                "-50%": {
+                    "kendall_tau": 0.969,
+                    "best_market_changed": "0 of 20"
+                },
+                "-25%": {
+                    "kendall_tau": 0.981,
+                    "best_market_changed": "0 of 20"
+                },
+                "+25%": {
+                    "kendall_tau": 0.995,
+                    "best_market_changed": "1 of 20"
+                },
+                "+50%": {
+                    "kendall_tau": 0.987,
+                    "best_market_changed": "1 of 20"
+                }
+            },
+            "storage": {
+                "-50%": {
+                    "kendall_tau": 1.0,
+                    "best_market_changed": "0 of 20"
+                },
+                "-25%": {
+                    "kendall_tau": 1.0,
+                    "best_market_changed": "0 of 20"
+                },
+                "+25%": {
+                    "kendall_tau": 1.0,
+                    "best_market_changed": "0 of 20"
+                },
+                "+50%": {
+                    "kendall_tau": 1.0,
+                    "best_market_changed": "0 of 20"
+                }
+            },
+            "weather": {
+                "-50%": {
+                    "kendall_tau": 1.0,
+                    "best_market_changed": "0 of 20"
+                },
+                "-25%": {
+                    "kendall_tau": 1.0,
+                    "best_market_changed": "0 of 20"
+                },
+                "+25%": {
+                    "kendall_tau": 1.0,
+                    "best_market_changed": "0 of 20"
+                },
+                "+50%": {
+                    "kendall_tau": 1.0,
+                    "best_market_changed": "0 of 20"
+                }
+            },
+            "saturation": {
+                "-50%": {
+                    "kendall_tau": 1.0,
+                    "best_market_changed": "0 of 20"
+                },
+                "-25%": {
+                    "kendall_tau": 1.0,
+                    "best_market_changed": "0 of 20"
+                },
+                "+25%": {
+                    "kendall_tau": 1.0,
+                    "best_market_changed": "0 of 20"
+                },
+                "+50%": {
+                    "kendall_tau": 1.0,
+                    "best_market_changed": "0 of 20"
+                }
+            }
+        }
+    },
+    "publication_summary": "============================================================\n                   PUBLICATION SUMMARY                      \n============================================================\n\n1. COMPARATIVE ANALYSIS\n-----------------------\nCrop Recommendation Models: RF vs SVM vs LR vs KNN\nDemand Models: GBR vs the same value for every region vs LinReg\nSee JSON report for detailed metrics (accuracy, precision, recall, f1, rmse, mae, r2).\n\n2. STATISTICAL SIGNIFICANCE\n---------------------------\nBaseline comparison for Crop Models includes t-test p-values.\nReview 'baseline_comparison' in report for significance levels.\n\n3. ROBUSTNESS ANALYSIS\n----------------------\nNoise degradation curves simulated across different noise levels.\nDetails in 'noise_robustness' section.\n\n4. ABLATION STUDY FINDINGS\n--------------------------\nHow far the order of markets changes without each factor.\nDetails in 'ablation_study' section.\n\n5. FEATURE IMPORTANCE\n---------------------\nSHAP-based ranking and explanations.\nDetails in 'shap_analysis' section.\n============================================================"
+}

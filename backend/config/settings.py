@@ -28,6 +28,7 @@ class Settings:
     access_token_expire_minutes: int
     local_data_dir: Path
     allowed_origins: tuple[str, ...]
+    demo_data: bool = False
 
     @property
     def uses_local_storage(self) -> bool:
@@ -47,6 +48,10 @@ def load_settings(env=os.environ) -> Settings:
         for name in ("MONGODB_URL", "DATABASE_NAME"):
             if not get(name):
                 problems.append(f"{name} is missing (or set STORAGE_MODE=local for development)")
+
+    demo_data = get("DEMO_DATA").lower() == "true"
+    if demo_data and storage_mode != "local":
+        problems.append("DEMO_DATA works only with STORAGE_MODE=local, so sample data never mixes with real data")
 
     if len(get("SECRET_KEY")) < MIN_SECRET_LENGTH:
         problems.append(f"SECRET_KEY must have at least {MIN_SECRET_LENGTH} characters")
@@ -82,6 +87,7 @@ def load_settings(env=os.environ) -> Settings:
         access_token_expire_minutes=int(minutes),
         local_data_dir=Path(get("LOCAL_DATA_DIR") or BACKEND_DIR / "data"),
         allowed_origins=origins,
+        demo_data=demo_data,
     )
 
 

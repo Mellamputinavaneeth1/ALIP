@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { NotificationProvider } from './context/NotificationContext';
+import DemoBar from './components/DemoBar';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import FarmerDashboard from './pages/FarmerDashboard';
@@ -32,6 +33,7 @@ function App() {
       <NotificationProvider>
       <BrowserRouter>
         <Toaster position="top-right" />
+        <DemoBar />
         <Routes>
           <Route path="/" element={<Navigate to="/login" />} />
           <Route path="/login"    element={<Login />} />

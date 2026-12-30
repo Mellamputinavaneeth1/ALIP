@@ -42,6 +42,10 @@ export const getErrorMessage = (error, fallback) => {
   return fallback;
 };
 
+// Says whether the server runs with invented sample data
+export const getServerInfo = () =>
+  api.get('/');
+
 // ─── Auth APIs ─────────────────────────────────────────────
 export const registerUser = (data) =>
   api.post('/auth/register', data);

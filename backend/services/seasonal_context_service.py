@@ -45,7 +45,7 @@ PATTERNS = {
 
 
 def get_seasonal_context(crop: str, supply_trend: str = "stable", oversupplied: bool = True,
-                         month: int | None = None) -> dict:
+                         month: int | None = None, harvest_here: bool | None = None) -> dict:
     month = month or india_today().month
     name = MONTH_NAMES[month - 1]
     result = {"month": month, "month_name": name, "season": SEASON_MONTHS[month], "note": NOTE}
@@ -60,6 +60,12 @@ def get_seasonal_context(crop: str, supply_trend: str = "stable", oversupplied: 
     result.update(has_pattern=True, is_peak_month=bool(current), peak_months=peaks, self_correction_likely=False)
     if not current:
         months = ", ".join(MONTH_NAMES[peak - 1] for peak in peaks)
+        if harvest_here:  # the state's own months say more than the pattern for all of India
+            return {**result,
+                    "reasoning": f"It is harvest time for {crop} in this state, so more supply is normal. "
+                                 f"For India as a whole, supply peaks in {months}.",
+                    "recommendation": "The harvest can go on, so do not wait for the supply to ease by itself."
+                                      if oversupplied else "Nothing unusual."}
         return {**result,
                 "reasoning": f"{name} is not a usual peak month for {crop}. Peak supply is in {months}.",
                 "recommendation": "High supply is unusual now, so do not wait for it to ease by itself."
