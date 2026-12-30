@@ -1,228 +1,119 @@
-from fastapi import APIRouter, HTTPException, status
-from models.user import UserRegister, UserLogin, UserResponse, ProfileUpdate
-from config.database import users_collection
-from config.security import hash_password, verify_password, create_access_token
-from services import local_auth_store
-from bson import ObjectId
-from pymongo.errors import PyMongoError
-import datetime
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.concurrency import run_in_threadpool
+
+from config.security import create_access_token, hash_password, verify_password
+from middleware.auth_middleware import get_current_user
+from models.user import (
+    LoginResponse, ProfileUpdate, StorageCapacity, UserLogin, UserRegister, UserResponse, UserRole,
+)
+from services import login_limiter, user_store
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
-
-def database_unavailable_error() -> HTTPException:
-    return HTTPException(
-        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-        detail=(
-            "Database connection unavailable. Check MongoDB Atlas network "
-            "access, cluster status, and MONGODB_URL."
-        ),
-    )
+FARMER_STORAGE_ERROR = HTTPException(
+    status_code=status.HTTP_400_BAD_REQUEST,
+    detail="Only brokers have storage capacity",
+)
 
 
-def build_user_doc(user: UserRegister) -> dict:
-    doc = {
-        "full_name": user.full_name,
-        "email": user.email,
-        "password": hash_password(user.password),
-        "role": user.role.value,
-        "phone": user.phone,
-        "location": user.location,
-        "created_at": datetime.datetime.utcnow()
-    }
-    # Add storage capacity for broker profiles
-    if user.storage_capacity:
-        doc["storage_capacity"] = {
-            "cold_storage_kg": user.storage_capacity.cold_storage_kg,
-            "dry_storage_kg": user.storage_capacity.dry_storage_kg,
-            "open_yard_kg": user.storage_capacity.open_yard_kg,
-            "last_updated": datetime.datetime.utcnow()
-        }
-    return doc
+def storage_record(storage: StorageCapacity) -> dict:
+    return {**storage.model_dump(), "last_updated": datetime.now(timezone.utc)}
 
 
-def build_login_response(db_user: dict) -> dict:
-    token = create_access_token(data={
-        "sub": str(db_user["_id"]),
-        "email": db_user["email"],
-        "role": db_user["role"]
-    })
-
+def public_profile(user: dict) -> dict:
+    """The user's record without the password."""
     return {
-        "access_token": token,
-        "token_type": "bearer",
-        "user_id": str(db_user["_id"]),
-        "role": db_user["role"],
-        "full_name": db_user["full_name"],
-        "email": db_user["email"],
-        "phone": db_user.get("phone", ""),
-        "location": db_user.get("location", "")
+        "user_id": str(user["_id"]),
+        "full_name": user["full_name"],
+        "email": user["email"],
+        "role": user["role"],
+        "phone": user.get("phone"),
+        "location": user.get("location"),
+        "storage_capacity": user.get("storage_capacity"),
     }
 
-
-async def register_with_local_store(user: UserRegister) -> dict:
-    existing_user = await local_auth_store.find_user_by_email(user.email)
-    if existing_user:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Email already registered"
-        )
-
-    user_doc = build_user_doc(user)
-    inserted_id = await local_auth_store.insert_user(user_doc)
-
-    return {
-        "message": "User registered successfully",
-        "id": inserted_id,
-        "role": user.role.value,
-        "storage": "local"
-    }
-
-
-async def login_with_local_store(user: UserLogin) -> dict:
-    db_user = await local_auth_store.find_user_by_email(user.email)
-    if not db_user:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password"
-        )
-
-    if not verify_password(user.password, db_user["password"]):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password"
-        )
-
-    response = build_login_response(db_user)
-    response["storage"] = "local"
-    return response
 
 @router.post("/register")
 async def register(user: UserRegister):
+    if user.storage_capacity and user.role is not UserRole.broker:
+        raise FARMER_STORAGE_ERROR
+
+    record = {
+        "full_name": user.full_name,
+        "email": user.email,
+        # bcrypt is slow on purpose, so keep it off the main thread
+        "password": await run_in_threadpool(hash_password, user.password),
+        "role": user.role.value,
+        "phone": user.phone,
+        "location": user.location,
+        "created_at": datetime.now(timezone.utc),
+    }
+    # Without a storage record a broker counts as "unknown", not as having none.
+    if user.storage_capacity:
+        record["storage_capacity"] = storage_record(user.storage_capacity)
+
     try:
-        # Check if email already exists
-        existing_user = await users_collection.find_one({"email": user.email})
-        if existing_user:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Email already registered"
-            )
-        
-        # Create user document
-        user_doc = build_user_doc(user)
-        
-        # Insert into database
-        result = await users_collection.insert_one(user_doc)
-        
-        return {
-            "message": "User registered successfully",
-            "id": str(result.inserted_id),
-            "role": user.role.value
-        }
-    except HTTPException:
-        raise
-    except PyMongoError:
-        return await register_with_local_store(user)
-
-@router.post("/login")
-async def login(user: UserLogin):
-    try:
-        # Find user by email
-        db_user = await users_collection.find_one({"email": user.email})
-        if not db_user:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid email or password"
-            )
-        
-        # Verify password
-        if not verify_password(user.password, db_user["password"]):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid email or password"
-            )
-        
-        return build_login_response(db_user)
-    except HTTPException:
-        raise
-    except PyMongoError:
-        return await login_with_local_store(user)
-
-
-@router.patch("/profile/{user_id}")
-async def update_profile(user_id: str, update: ProfileUpdate):
-    """Update user profile (storage capacity, name, phone, location)."""
-    try:
-        update_fields = {}
-        if update.full_name is not None:
-            update_fields["full_name"] = update.full_name
-        if update.phone is not None:
-            update_fields["phone"] = update.phone
-        if update.location is not None:
-            update_fields["location"] = update.location
-        if update.storage_capacity is not None:
-            update_fields["storage_capacity"] = {
-                "cold_storage_kg": update.storage_capacity.cold_storage_kg,
-                "dry_storage_kg": update.storage_capacity.dry_storage_kg,
-                "open_yard_kg": update.storage_capacity.open_yard_kg,
-                "last_updated": datetime.datetime.utcnow()
-            }
-
-        if not update_fields:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="No fields to update"
-            )
-
-        result = await users_collection.find_one_and_update(
-            {"_id": ObjectId(user_id)},
-            {"$set": update_fields},
-            return_document=True
-        )
-        if not result:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="User not found"
-            )
-
-        return {
-            "message": "Profile updated successfully",
-            "user_id": str(result["_id"]),
-            "updated_fields": list(update_fields.keys())
-        }
-    except HTTPException:
-        raise
-    except Exception as e:
+        user_id = await user_store.insert(record)
+    except user_store.EmailAlreadyUsed:
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(e)
-        )
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Email already registered",
+        ) from None
+
+    return {"message": "User registered successfully", "id": user_id, "role": user.role.value}
 
 
-@router.get("/profile/{user_id}")
-async def get_profile(user_id: str):
-    """Get user profile including storage capacity."""
-    try:
-        user = await users_collection.find_one({"_id": ObjectId(user_id)})
-        if not user:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="User not found"
-            )
-        return {
-            "id": str(user["_id"]),
-            "full_name": user.get("full_name"),
-            "email": user.get("email"),
-            "role": user.get("role"),
-            "phone": user.get("phone"),
-            "location": user.get("location"),
-            "storage_capacity": user.get("storage_capacity"),
-            "created_at": str(user.get("created_at", ""))
-        }
-    except HTTPException:
-        raise
-    except Exception as e:
+@router.post("/login", response_model=LoginResponse)
+async def login(credentials: UserLogin, request: Request):
+    limit_key = (request.client.host if request.client else "", credentials.email)
+    wait = login_limiter.seconds_until_allowed(limit_key)
+    if wait:
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(e)
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed logins. Please try again in 15 minutes.",
+            headers={"Retry-After": str(wait)},
         )
+    login_limiter.record_attempt(limit_key)
+
+    user = await user_store.find_by_email(credentials.email)
+    password_ok = await run_in_threadpool(
+        verify_password, credentials.password, user["password"] if user else None
+    )
+    if not password_ok:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password",
+        )
+
+    login_limiter.clear(limit_key)
+    return {**public_profile(user), "access_token": create_access_token(str(user["_id"]))}
+
+
+@router.get("/me", response_model=UserResponse)
+async def get_my_profile(user: dict = Depends(get_current_user)):
+    return public_profile(user)
+
+
+@router.patch("/me", response_model=UserResponse)
+async def update_my_profile(update: ProfileUpdate, user: dict = Depends(get_current_user)):
+    changes = update.model_dump(exclude_unset=True, exclude={"storage_capacity"})
+    if changes.get("full_name", "") is None:
+        del changes["full_name"]  # a name can be changed but not removed
+
+    if update.storage_capacity:
+        if user["role"] != UserRole.broker.value:
+            raise FARMER_STORAGE_ERROR
+        changes["storage_capacity"] = storage_record(update.storage_capacity)
+
+    if not changes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No fields to update",
+        )
+
+    updated = await user_store.update(str(user["_id"]), changes)
+    if not updated:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    return public_profile(updated)

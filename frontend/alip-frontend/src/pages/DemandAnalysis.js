@@ -107,7 +107,6 @@ export default function DemandAnalysis() {
     setShipping(true);
     try {
       const payload = {
-        broker_id: localStorage.getItem('userId') || 'demo',
         source_region: data.region,
         destination_region: shipModal.region,
         crop: data.crop,

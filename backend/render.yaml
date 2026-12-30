@@ -15,6 +15,8 @@ services:
         value: HS256
       - key: ACCESS_TOKEN_EXPIRE_MINUTES
         value: 30
+      - key: ALLOWED_ORIGINS
+        sync: false
       - key: WEATHER_API_KEY
         sync: false
       - key: GEMINI_API_KEY

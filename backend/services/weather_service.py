@@ -17,7 +17,7 @@ import os
 from dotenv import load_dotenv
 from collections import defaultdict
 from typing import List, Optional
-from config.database import disease_scans_collection
+from services import disease_scan_store
 
 load_dotenv()
 
@@ -249,40 +249,6 @@ def _build_crop_disease_risk(temp: float, humidity: float, rainfall: float, crop
 # NEW: Disease & Weather Biological Correlation Engine
 # Evaluates active diagnosed diseases against microclimate and 5-day forecast
 # ──────────────────────────────────────────────────────────────────────────────
-
-async def _fetch_active_scans_for_weather(location: str) -> list:
-    """Fetch active disease scans from MongoDB with in-memory fallback."""
-    scans = []
-    try:
-        loc_term = location.split(",")[0].strip()
-        query = {"active": True}
-        if loc_term:
-            query["location"] = {"$regex": loc_term, "$options": "i"}
-        cursor = disease_scans_collection.find(query).sort("created_at", -1).limit(10)
-        async for doc in cursor:
-            doc["scan_id"] = doc.get("scan_id") or str(doc.get("_id"))
-            doc.pop("_id", None)
-            scans.append(doc)
-    except Exception as e:
-        print(f"[WARN] Failed fetching active scans from MongoDB: {e}")
-
-    # If MongoDB returned nothing, check routes.disease in-memory cache
-    if not scans:
-        try:
-            from routes.disease import _IN_MEMORY_SCANS
-            loc_lower = location.split(",")[0].strip().lower()
-            for s in _IN_MEMORY_SCANS:
-                if s.get("active", True):
-                    s_loc = (s.get("location") or "").lower()
-                    if not loc_lower or loc_lower in s_loc or s_loc in loc_lower:
-                        scans.append(s)
-            if not scans and _IN_MEMORY_SCANS:
-                scans = [s for s in _IN_MEMORY_SCANS if s.get("active", True)][:3]
-        except Exception:
-            pass
-
-    return scans
-
 
 def _correlate_disease_with_weather(
     active_scans: list,
@@ -833,13 +799,14 @@ async def get_weather_forecast(location: str) -> dict:
 # get_farm_dashboard: Main public endpoint
 # ──────────────────────────────────────────────────────────────────────────────
 
-async def get_farm_dashboard(location: str, crops: Optional[List[str]] = None) -> dict:
+async def get_farm_dashboard(location: str, user_id: str, crops: Optional[List[str]] = None) -> dict:
     """
     Comprehensive Farm Decision Engine.
     Combines current weather + 5-day forecast into an actionable dashboard.
 
     Args:
         location: City name or 'City, Country' string.
+        user_id: The farmer, whose own disease scans are included.
         crops: List of crops the farmer grows e.g. ['tomato', 'potato'].
                Defaults to all 4 supported crops if not provided.
     """
@@ -908,7 +875,7 @@ async def get_farm_dashboard(location: str, crops: Optional[List[str]] = None) -
         best_harvest_window = _build_best_harvest_window(forecast_days)
 
         # Active Disease Correlation with Weather
-        active_scans = await _fetch_active_scans_for_weather(location)
+        active_scans = await disease_scan_store.find_active(user_id, location, limit=10)
         diagnosed_disease_action_plan = _correlate_disease_with_weather(
             active_scans, temp, humidity, wind_kmh, rainfall, forecast_days, best_spray_window
         )

@@ -1,4 +1,5 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+from middleware.auth_middleware import require_broker
 from models.market import CropListing, DemandQuery
 from services.market_service import (
     add_crop_listing,
@@ -11,7 +12,7 @@ from services.demand_analysis import DEMAND_THRESHOLDS
 
 router = APIRouter(prefix="/market", tags=["Broker Market"])
 
-# Farmer adds crop listing
+# Both roles can add a listing
 @router.post("/listing/add")
 async def add_listing(listing: CropListing):
     result = await add_crop_listing(listing)
@@ -20,7 +21,7 @@ async def add_listing(listing: CropListing):
     return result
 
 # Get all available listings
-@router.get("/listings")
+@router.get("/listings", dependencies=[Depends(require_broker)])
 async def get_listings():
     result = await get_all_listings()
     if not result["success"]:
@@ -28,7 +29,7 @@ async def get_listings():
     return result
 
 # Get supply for a specific region
-@router.get("/supply/{region}")
+@router.get("/supply/{region}", dependencies=[Depends(require_broker)])
 async def regional_supply(region: str):
     result = await get_regional_supply(region)
     if not result["success"]:
@@ -36,7 +37,7 @@ async def regional_supply(region: str):
     return result
 
 # Analyze demand and get alerts
-@router.get("/demand/{region}")
+@router.get("/demand/{region}", dependencies=[Depends(require_broker)])
 async def demand_analysis(region: str, crop: str = None):
     result = await analyze_demand(region, crop)
     if not result["success"]:
@@ -44,7 +45,7 @@ async def demand_analysis(region: str, crop: str = None):
     return result
 
 # Get full market summary for broker dashboard
-@router.get("/summary")
+@router.get("/summary", dependencies=[Depends(require_broker)])
 async def market_summary():
     result = await get_market_summary()
     if not result["success"]:

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { loginUser } from '../services/api';
+import { getErrorMessage, loginUser } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import AuthShell from '../components/AuthShell';
 import toast from 'react-hot-toast';
@@ -32,7 +32,7 @@ export default function Login() {
         navigate('/broker');
       }
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Login failed!');
+      toast.error(getErrorMessage(err, 'Login failed!'));
     }
     setLoading(false);
   };

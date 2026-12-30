@@ -1,31 +1,70 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { getErrorMessage, getMyProfile, updateMyProfile } from '../services/api';
 import toast from 'react-hot-toast';
+
+const STORAGE_FIELDS = [
+  { key: 'cold_storage_kg', icon: '❄️', label: 'Cold storage (kg)' },
+  { key: 'dry_storage_kg',  icon: '🏚️', label: 'Dry storage (kg)' },
+  { key: 'open_yard_kg',    icon: '🌤️', label: 'Open yard (kg)' }
+];
+
+const toForm = (profile) => ({
+  full_name: profile?.full_name || '',
+  phone:     profile?.phone || '',
+  location:  profile?.location || '',
+  storage:   Object.fromEntries(
+    STORAGE_FIELDS.map(({ key }) => [key, String(profile?.storage_capacity?.[key] ?? '')])
+  )
+});
 
 export default function UserProfile() {
   const navigate      = useNavigate();
-  const { user, logout } = useAuth();
+  const { user, logout, updateUser } = useAuth();
   const [activeTab, setActiveTab] = useState('profile');
   const [isEditing, setIsEditing] = useState(false);
-  const [locationInput, setLocationInput] = useState(user?.location || '');
+  const [profile, setProfile] = useState(user);
+  const [form, setForm] = useState(() => toForm(user));
   const [saving, setSaving] = useState(false);
-  const { updateUser } = useAuth(); // getting updateUser from context
+  const isBroker = user?.role === 'broker';
+
+  useEffect(() => {
+    let ignore = false;
+    getMyProfile()
+      .then(res => { if (!ignore) setProfile(res.data); })
+      .catch(err => {
+        if (err.response?.status !== 401) toast.error('Could not load your profile.');
+      });
+    return () => { ignore = true; };
+  }, []);
+
+  const startEditing = () => {
+    setForm(toForm(profile));
+    setIsEditing(true);
+  };
 
   const handleSaveProfile = async () => {
-    if (!user?.user_id) {
-      toast.error('Please log out and log back in to edit profile.');
-      return;
+    const changes = {
+      full_name: form.full_name,
+      phone:     form.phone,
+      location:  form.location
+    };
+    // Leave storage out if nothing was entered, so it stays "not set"
+    if (isBroker && Object.values(form.storage).some(value => value !== '')) {
+      changes.storage_capacity = Object.fromEntries(
+        Object.entries(form.storage).map(([key, value]) => [key, Number(value) || 0])
+      );
     }
     setSaving(true);
     try {
-      const { updateProfile } = require('../services/api');
-      await updateProfile(user.user_id, { location: locationInput });
-      updateUser({ location: locationInput });
+      const res = await updateMyProfile(changes);
+      setProfile(res.data);
+      updateUser({ full_name: res.data.full_name, location: res.data.location || '' });
       toast.success('Profile updated successfully!');
       setIsEditing(false);
     } catch (err) {
-      toast.error('Failed to update profile.');
+      toast.error(getErrorMessage(err, 'Failed to update profile.'));
     }
     setSaving(false);
   };
@@ -113,7 +152,7 @@ export default function UserProfile() {
             <div style={styles.tabContent}>
               <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '10px' }}>
                 {!isEditing ? (
-                  <button style={styles.editBtn} onClick={() => setIsEditing(true)}>✏️ Edit</button>
+                  <button style={styles.editBtn} onClick={startEditing}>✏️ Edit</button>
                 ) : (
                   <div style={{ display: 'flex', gap: '10px' }}>
                     <button style={styles.cancelBtn} onClick={() => setIsEditing(false)}>Cancel</button>
@@ -125,24 +164,54 @@ export default function UserProfile() {
               </div>
 
               {[
-                { icon: '👤', label: 'Full Name', value: user?.full_name },
-                { icon: '📧', label: 'Email',     value: user?.email || 'Not available' },
+                { icon: '👤', label: 'Full Name', value: profile?.full_name, field: 'full_name' },
+                { icon: '📧', label: 'Email',     value: profile?.email || 'Not available' },
                 { icon: '🎭', label: 'Role',      value: user?.role?.charAt(0).toUpperCase() + user?.role?.slice(1) },
-                { icon: '📍', label: 'Location',  value: user?.location || 'Not set', isLocation: true },
+                { icon: '📞', label: 'Phone',     value: profile?.phone || 'Not set', field: 'phone' },
+                { icon: '📍', label: 'Location',  value: profile?.location || 'Not set', field: 'location' },
               ].map((item, idx) => (
                 <div key={idx} style={styles.infoRow}>
                   <span style={styles.infoIcon}>{item.icon}</span>
                   <div style={{ flex: 1 }}>
                     <p style={styles.infoLabel}>{item.label}</p>
-                    {isEditing && item.isLocation ? (
-                      <input 
+                    {isEditing && item.field ? (
+                      <input
                         style={styles.editInput}
-                        value={locationInput}
-                        onChange={(e) => setLocationInput(e.target.value)}
-                        placeholder="Enter your city (e.g., Bengaluru)"
+                        value={form[item.field]}
+                        onChange={(e) => setForm({ ...form, [item.field]: e.target.value })}
+                        aria-label={item.label}
                       />
                     ) : (
                       <p style={styles.infoValue}>{item.value}</p>
+                    )}
+                  </div>
+                </div>
+              ))}
+
+              {/* Storage, used to rank markets for brokers */}
+              {isBroker && STORAGE_FIELDS.map(({ key, icon, label }) => (
+                <div key={key} style={styles.infoRow}>
+                  <span style={styles.infoIcon}>{icon}</span>
+                  <div style={{ flex: 1 }}>
+                    <p style={styles.infoLabel}>{label}</p>
+                    {isEditing ? (
+                      <input
+                        style={styles.editInput}
+                        type="number"
+                        min="0"
+                        value={form.storage[key]}
+                        onChange={(e) => setForm({
+                          ...form,
+                          storage: { ...form.storage, [key]: e.target.value }
+                        })}
+                        aria-label={label}
+                      />
+                    ) : (
+                      <p style={styles.infoValue}>
+                        {profile?.storage_capacity
+                          ? Number(profile.storage_capacity[key]).toLocaleString('en-IN')
+                          : 'Not set'}
+                      </p>
                     )}
                   </div>
                 </div>

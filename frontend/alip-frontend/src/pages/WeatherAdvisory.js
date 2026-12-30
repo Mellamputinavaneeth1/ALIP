@@ -720,7 +720,7 @@ export default function WeatherAdvisory() {
             <p className="text-sm text-slate-300 mt-2 leading-relaxed">
               Please configure your farm village or district in Profile Settings to unlock live localized agro-weather intelligence.
             </p>
-            <button className="wa-action-btn mt-5" onClick={() => navigate('/farmer/profile')}>
+            <button className="wa-action-btn mt-5" onClick={() => navigate('/profile')}>
               Go to Profile Settings →
             </button>
           </div>

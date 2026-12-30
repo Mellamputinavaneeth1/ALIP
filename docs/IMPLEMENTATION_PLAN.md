@@ -14,7 +14,7 @@ Every module has code, and much of it is good. The main problems are missing lin
 | # | Module | Status | Biggest gap |
 |---|---|---|---|
 | 0 | Setup and shared parts | Backend done | The frontend has not been built, because Node.js is not installed |
-| 1 | Authentication | Partly done | The backend never checks the login token |
+| 1 | Authentication | Backend done | The screens have not been run, because Node.js is not installed |
 | 2 | Crop recommendation | Mostly done | Some locations silently get the wrong soil data |
 | 3 | Disease detection | Blocked | The trained model file is not in the repository |
 | 4 | Weather advisory | Mostly done | Scores and spraying rules differ from the document |
@@ -111,15 +111,25 @@ A module is done only when its acceptance checks pass, its automated tests pass,
 
 **Tasks**
 
-- [ ] 1.1 Add `get_current_user` and `require_role` in the empty `middleware/auth_middleware.py`.
-- [ ] 1.2 Protect every endpoint except register, login and health. Take the user ID from the token, never from the request.
-- [ ] 1.3 Replace `/auth/profile/{user_id}` with `/auth/me` for reading and updating your own profile.
-- [ ] 1.4 Validate email (stored in lowercase, unique), password length and location.
-- [ ] 1.5 Limit allowed origins to a setting. Add a limit on repeated failed logins.
-- [ ] 1.6 Make the local fallback support profiles, or limit it to development mode.
-- [ ] 1.7 Add storage capacity editing for brokers. Module 7 depends on it.
-- [ ] 1.8 Log the user out cleanly in the frontend when the token expires.
-- [ ] 1.9 Use `farmer_data` and `broker_data` for role-specific fields, or remove them from the document.
+- [x] 1.1 Add `get_current_user` and `require_role` in the empty `middleware/auth_middleware.py`.
+- [x] 1.2 Protect every endpoint except register, login and health. Take the user ID from the token, never from the request.
+- [x] 1.3 Replace `/auth/profile/{user_id}` with `/auth/me` for reading and updating your own profile.
+- [x] 1.4 Validate email (stored in lowercase, unique), password length and location.
+- [x] 1.5 Limit allowed origins to a setting. Add a limit on repeated failed logins.
+- [x] 1.6 Make the local fallback support profiles, or limit it to development mode.
+- [x] 1.7 Add storage capacity editing for brokers. Module 7 depends on it.
+- [x] 1.8 Log the user out cleanly in the frontend when the token expires.
+- [x] 1.9 Use `farmer_data` and `broker_data` for role-specific fields, or remove them from the document.
+
+**Result (30 December 2026)**
+
+- Every API route is checked automatically: no token gives 401 and the wrong role gives 403. A new route without a login check makes the tests fail.
+- Farmers use the disease, weather and crop features. Brokers use supply, demand, shipments and alerts. Both can add listings and edit their own profile.
+- Disease scans are now private to the farmer who made them. Scans saved before this change have no owner and are no longer shown.
+- The local account file is used only with `STORAGE_MODE=local` (task 1.6). If MongoDB is down in normal use, login returns 503.
+- `farmer_data` and `broker_data` were removed (task 1.9). Broker storage is part of the user record.
+- Failed logins are counted in memory, per server process.
+- Not checked: the screens in a browser, and accounts in a real MongoDB database.
 
 **Acceptance checks**
 
@@ -383,7 +393,8 @@ A module is done only when its acceptance checks pass, its automated tests pass,
 | 56 demand samples | 198 rows, all typed in by hand |
 | 45 regions | 51: the 45 documented plus 6 the code already supported |
 | 10 seasonal crops | 9 |
-| Eight database collections | Nine, including `disease_scans`; two of them are unused |
+| Eight database collections, including `farmer_data` and `broker_data` | Seven: those two were unused and are removed, and `disease_scans` was missing from the document |
+| JSON storage takes over if MongoDB is unavailable | For accounts, only when `STORAGE_MODE=local` is set |
 | Polling notifications | Not built yet |
 
 ---

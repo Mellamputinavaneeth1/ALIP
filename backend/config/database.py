@@ -20,8 +20,6 @@ async def ping_database():
 
 # Collections
 users_collection = db["users"]
-farmer_collection = db["farmer_data"]
-broker_collection = db["broker_data"]
 market_collection = db["market_data"]
 market_alerts_collection = db["market_alerts"]
 

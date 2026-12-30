@@ -1,5 +1,6 @@
 """Test setup: no internet, no real database and no real API keys."""
 
+import itertools
 import os
 import socket
 import tempfile
@@ -39,6 +40,42 @@ def client():
 
     with TestClient(app) as test_client:
         yield test_client
+
+
+PASSWORD = "a-test-password"
+_numbers = itertools.count(1)
+
+
+@pytest.fixture(autouse=True)
+def fresh_login_limits():
+    from services import login_limiter
+    login_limiter.reset()
+
+
+@pytest.fixture(scope="session")
+def new_user(client):
+    """Creates and logs in a new user. Returns their login reply plus headers."""
+    def create(role, **details):
+        account = {
+            "full_name": f"Test {role}", "email": f"{role}{next(_numbers)}@example.com",
+            "password": PASSWORD, "role": role, **details,
+        }
+        reply = client.post("/auth/register", json=account)
+        assert reply.status_code == 200, reply.text
+        user = client.post("/auth/login", json=account).json()
+        user["headers"] = {"Authorization": f"Bearer {user['access_token']}"}
+        return user
+    return create
+
+
+@pytest.fixture(scope="session")
+def farmer(new_user):
+    return new_user("farmer")
+
+
+@pytest.fixture(scope="session")
+def broker(new_user):
+    return new_user("broker")
 
 
 class FakeResponse:
