@@ -422,6 +422,7 @@
 /* ── Tab bar ── */
 .cr-tab-bar {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   margin-bottom: 20px;
 }

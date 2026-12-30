@@ -1,5 +1,18 @@
 # ALIP Master Architecture & Technical Report: Farmer & Broker Modules
 
+> [!WARNING]
+> **Older report, corrected on 30 December 2026.** It describes the plan of October 2026, and parts of it were never built. The current description is [ALIP_Complete_Project_Documentation.md](ALIP_Complete_Project_Documentation.md). If the two differ, that one is right.
+>
+> | This report says | Finished system |
+> |---|---|
+> | Disease detection works | The trained EfficientNet-B0 file is missing. The app gives no diagnosis until it is added |
+> | Unusual supply from Z 1.0 and 2.0 | Levels start at 1.5, 2.5 and 3.5 |
+> | Live or real-time market data, high returns | Prices are entered by hand (29 December 2026). Demand is estimated. No returns were measured |
+> | 45+ mandis | 51 regions, with straight-line distances |
+> | Dispatch in one click | The receiving broker accepts first, and also confirms the arrival |
+> | Notifications arrive in real time | The page asks for new ones every 30 seconds |
+> | Listings can be `pending` | Listings are open, reserved, sold, expired or removed |
+
 **Platform:** AgriLink Intelligence Platform (ALIP)  
 **Target User Personas:** Indian Agricultural Producers (Farmers) & Commercial Commodity Traders (Brokers)  
 **System Version:** `v2.1-hybrid`  
@@ -194,9 +207,9 @@ flowchart TD
         R_SUM["GET /market/summary"]
         R_DEM["GET /market/demand/analysis/{region}/{crop}/{supply}"]
         R_TH["GET /market/demand/threshold/{region}/{crop}"]
-        R_TR["POST /market/demand/trend/{region}/{crop}"]
-        R_PR["GET /market/demand/price-impact/{region}/{crop}/{supply}"]
-        R_SHIP["POST /market/demand/initiate-shipment"]
+        R_TR["GET /market/shipments"]
+        R_PR["GET /market/supply/{region}"]
+        R_SHIP["POST /market/shipments"]
         R_LIST["GET /market/listings"]
     end
 
@@ -332,7 +345,7 @@ graph TD
 2. **Statistical Z-Score & Supply Anomaly Detection (`supply_history_service.py`):**
    - Compares incoming volume against historical rolling distributions:
      $$Z = \frac{\text{Current Supply} - \mu_{\text{history}}}{\sigma_{\text{history}}}$$
-   - Identifies whether an influx represents normal variation ($Z < 1.0$), an elevated arrival ($1.0 \le Z < 2.0$), or a critical market anomaly ($Z \ge 2.0$).
+   - Identifies whether an influx represents normal variation ($|Z| < 1.5$), an elevated or significant change (up to $3.5$), or a critical one ($|Z| \ge 3.5$).
 3. **Multi-Signal Urgency Scorer (`urgency_service.py`):**
    - Computes an actionability score from $1$ to $10$ indicating how rapidly a broker must liquidate inventory:
      $$\text{Urgency Score} = \min\left(10, \left[\text{Base}(\text{Oversupply Ratio}) \times M_{\text{perishability}} + \text{Trend Boost}\right] + \text{Days Active}\right)$$
@@ -412,7 +425,7 @@ sequenceDiagram
     CoreAPI-->>BrokerApp: Detects Oversupply (Urgency 8/10, Day-7 Loss ₹420/100kg)
     BrokerApp->>Broker: Displays Top 5 Destination Mandis + ROI + Freight Cost
     Broker->>BrokerApp: Initiates Inter-Mandi Shipment to Deficit Region
-    BrokerApp->>CoreAPI: POST /market/demand/initiate-shipment
+    BrokerApp->>CoreAPI: POST /market/shipments
 
     Note over Farmer,BrokerApp: Phase 3: Demand Feedback Loop for Future Planning
     BrokerApp->>CoreAPI: Records high-demand commodity trends & price premiums
@@ -461,8 +474,8 @@ ALIP UNIFIED SYSTEM
     ├── GET  /market/listings           (Directory Retrieval)
     ├── GET  /market/supply/{region}    (Regional Aggregates)
     ├── GET  /market/demand/analysis/.. (7-Factor Composite Ranking Engine)
-    ├── POST /market/demand/initiate-.. (Fleet Dispatch & Logistics Tracking)
-    └── GET  /market/notifications      (Automated Market Alerts)
+    ├── POST /market/shipments         (Shipments)
+    └── GET  /notifications             (Notifications)
 ```
 
 ---

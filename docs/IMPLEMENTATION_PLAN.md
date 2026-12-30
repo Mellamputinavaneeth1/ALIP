@@ -16,11 +16,12 @@ Every module has code, and much of it is good. The main problems are missing lin
 | 0 | Setup and shared parts | Done | The frontend builds with Node.js 26 |
 | 1 | Authentication | Done | Not tried with a real MongoDB database |
 | 2 | Crop recommendation | Done, except sourced soil data | Soil and rainfall are unsourced estimates, so results by location are weak |
-| 3 | Disease detection | Blocked | The trained model file is not in the repository |
+| 3 | Disease detection | Blocked | The trained model file is not in the repository. The app says so and gives no diagnosis |
 | 4 | Weather advisory | Done | Live weather and Gemini have not been tried with real keys |
 | 5 | Market operations | Done | Not tried with a real MongoDB database. Some limits still need agreement |
 | 6 | Notifications | Done | Not tried with a real MongoDB database or live weather |
 | 7 | Demand analysis | Done | Demand figures are estimates. Not tried with a real MongoDB database or live weather |
+| 8 | Final testing and report | Done, except deployment | Needs a hosting account and keys |
 
 ### Work order
 
@@ -188,7 +189,7 @@ A module is done only when its acceptance checks pass, its automated tests pass,
 |---|---|
 | **Blocked:** the trained model file is missing. The app then uses random weights and can still show a diagnosis. | `backend/services/disease_service.py:242` |
 | The model is EfficientNet-B0 with 20 classes, not MobileNetV2 with 10 (decision D1) | `disease_service.py:222` |
-| Real-photo accuracy was only 7 out of 15 (46.7%), against 97.34% reported on PlantVillage | `journal_figures/real_image_results.json` |
+| Real-photo accuracy was only 7 out of 15 (46.7%), against 97.34% reported on PlantVillage | `journal_figures/old/real_image_results.json` |
 | The fallback report states yield-loss percentages with no source | `disease_service.py` |
 | No image size limit, and scans are not linked to a user | `backend/routes/disease.py` |
 | If no scan matches the location, other people's recent scans are returned | `backend/routes/disease.py` |
@@ -196,12 +197,12 @@ A module is done only when its acceptance checks pass, its automated tests pass,
 
 **Tasks**
 
-- [ ] 3.1 **Do first:** if the model file is missing or does not load, return "service unavailable". Never predict with untrained weights.
+- [x] 3.1 **Do first:** if the model file is missing or does not load, return "service unavailable". Never predict with untrained weights.
 - [ ] 3.2 Settle D1. Store the model outside Git (for example as a GitHub Release) and check its checksum on load.
 - [ ] 3.3 If training MobileNetV2, use the document's 10 classes plus two recommended additions: *pepper bacterial spot* and *not a supported leaf*. With only "pepper healthy", a diseased pepper leaf has no correct answer.
 - [ ] 3.4 Split training, validation and test images before augmentation, and remove near-duplicates across them.
 - [ ] 3.5 Test on field photos that were never used in training. Collect at least 20 per class if possible, and report field and PlantVillage results separately.
-- [ ] 3.6 Return 422 with a helpful message for unclear photos. Limit file size and type.
+- [x] 3.6 Return 422 with a helpful message for unclear photos. Limit file size and type.
 - [ ] 3.7 Link scans to the logged-in farmer, and remove the "show anyone's scans" fallback.
 - [ ] 3.8 Remove unsourced yield-loss figures. Add "confirm with a local agriculture officer before applying chemicals".
 - [ ] 3.9 Confirm that camera capture works on a phone browser.
@@ -446,24 +447,27 @@ A module is done only when its acceptance checks pass, its automated tests pass,
 
 ## 11. Phase 8: Final testing and report
 
-- [ ] 8.1 Test the full farmer-to-broker journey from section 5.3 of the document.
-- [ ] 8.2 Run a security check: roles, ownership, secrets and input limits.
-- [ ] 8.3 Create clearly labelled demo data for the presentation.
-- [ ] 8.4 Regenerate every figure from saved measurements. **Figure 7 is currently drawn from random numbers** based on averages (`generate_figure.py`), so do not present it as measured data.
-- [ ] 8.5 Deploy, then repeat the main tests on the live site.
-- [ ] 8.6 Update the document and the three older reports to match the finished system.
+- [x] 8.1 Test the full farmer-to-broker journey from section 5.3 of the document.
+- [x] 8.2 Run a security check: roles, ownership, secrets and input limits.
+- [x] 8.3 Create clearly labelled demo data for the presentation.
+- [x] 8.4 Regenerate every figure from saved measurements. Figure 7 was drawn from random numbers.
+- [ ] 8.5 Deploy, then repeat the main tests on the live site. **Waiting** for a hosting account and keys.
+- [x] 8.6 Update the document and the three older reports to match the finished system.
 
-### Document corrections already known
+**Result**
 
-| Document says | Actual |
-|---|---|
-| MobileNetV2, 10 classes | EfficientNet-B0, 20 classes (depends on D1) |
-| 56 demand samples | 198 rows, all typed in by hand |
-| 45 regions | 51: the 45 documented plus 6 the code already supported |
-| 10 seasonal crops | 9 |
-| Eight database collections, including `farmer_data` and `broker_data` | Seven: those two were unused and are removed, and `disease_scans` was missing from the document |
-| JSON storage takes over if MongoDB is unavailable | For accounts, only when `STORAGE_MODE=local` is set |
-| Polling notifications | Not built yet |
+- **Journey (8.1):** `tests/test_final.py` follows Section 5.3 from crop choice to a rated delivery. The journey was also followed in a browser with sample data and sample weather, up to the accepted shipment. Disease detection only shows its "not available" message, because the model is missing.
+- **Security (8.2):** existing tests cover login, roles and ownership for every address. New in this phase:
+  - Requests above 100 KB and photos above 10 MB or 40 megapixels are refused.
+  - Without the trained model there is no diagnosis. Before, the app used random weights.
+  - Error messages no longer show internal details, and replies carry safe headers.
+  - No keys or database addresses were found in the files or the Git history. One old file with local test accounts, `backend/data/local_users.json`, is still in the history.
+- **Before going online:** no limit on new registrations, failed logins are counted per server process, `/docs` is public, and login tokens are kept in the browser's local storage.
+- **Demo data (8.3):** `scripts/run_demo.py`. Names end with "(demo)" and every page shows a "Demo data" bar. It only works with local files, so it cannot mix with real data.
+- **Figures (8.4):** six new figures, drawn only from saved results. The old ones are in `backend/journal_figures/old/` with the reason why they must not be used.
+- **Factor test:** it used random markets before. It now uses real rankings. Four of the seven factors cannot be judged on an empty platform.
+- **Reports (8.6):** the corrected document is `docs/ALIP_Complete_Project_Documentation.md`. Section 14 lists the differences and Section 18 the results. The three older reports have a correction note at the top, and their clearest errors are fixed. They still contain other claims from the plan of October 2026.
+- **Waiting (8.5):** needs a hosting account, a MongoDB address and the keys.
 
 ---
 

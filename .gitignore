@@ -3,6 +3,9 @@
 backend/.env
 backend/mongodb.env.txt
 
+# Sample data made by backend/scripts/run_demo.py
+backend/demo_data/
+
 # Python environment and build artifacts
 venv/
 backend/venv/

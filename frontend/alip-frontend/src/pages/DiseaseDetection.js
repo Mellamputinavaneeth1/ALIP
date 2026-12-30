@@ -163,7 +163,7 @@ export default function DiseaseDetection() {
   const { user } = useAuth();
   const userLocation = user?.location || '';
 
-  const handleImage = (e) => { const f = e.target.files[0]; if (f) { setImage(f); setPreview(URL.createObjectURL(f)); setResult(null); } };
+  const handleImage = (e) => { const f = e.target.files[0]; if (f && f.size > 10 * 1024 * 1024) { toast.error('The photo is too large. The limit is 10 MB.'); return; } if (f) { setImage(f); setPreview(URL.createObjectURL(f)); setResult(null); } };
 
   const handleAnalyze = async () => {
     if (!image) { toast.error('Upload an image first'); return; }
@@ -176,7 +176,7 @@ export default function DiseaseDetection() {
       toast.success('Analysis complete — Synced with Weather Advisory');
     } catch (err) {
       const detail = err?.response?.data?.detail;
-      const msg = typeof detail === 'string' ? detail.replace('Prediction failed: ', '') : 'Detection failed';
+      const msg = typeof detail === 'string' ? detail : 'Detection failed';
       toast.error(msg);
     }
     setLoading(false);

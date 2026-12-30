@@ -5,6 +5,7 @@ A decision-support web app for farmers and brokers. Farmers get crop, disease an
 - **Backend:** Python and FastAPI, in `backend/`
 - **Frontend:** React, in `frontend/alip-frontend/`
 - **Model training scripts:** `ml_models/` and `backend/ml/`
+- **Full description and results:** [docs/ALIP_Complete_Project_Documentation.md](docs/ALIP_Complete_Project_Documentation.md)
 - **Current status and next steps:** [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)
 
 ## What you need
@@ -69,6 +70,17 @@ venv\Scripts\python.exe -m pytest
 
 The tests need no internet, database or keys. Some are skipped because their training files are too large to publish.
 
+## 5. Show the app with sample data
+
+```powershell
+cd backend
+venv\Scripts\python.exe scripts\run_demo.py --reset
+```
+
+Then start the frontend as in step 3. The command prints the sample accounts and their password. Every person's name ends with "(demo)", and each page shows a "Demo data" bar. The data is in `backend/demo_data/`, away from your own data. Leave out `--reset` to continue the last demo.
+
+The weather pages need a weather key in `backend/.env`.
+
 ## Requirements files
 
 | File | Use |
@@ -96,11 +108,24 @@ venv\Scripts\python.exe scripts\train_demand_model.py
 
 The first command writes `data/demand_estimates.csv`. The second saves the model and its test results (`data/demand_model_info.json`).
 
+## Repeat the measurements and figures
+
+```powershell
+cd backend
+venv\Scripts\python.exe -m pip install -r requirements-train.txt
+venv\Scripts\python.exe scripts\run_evaluation.py
+venv\Scripts\python.exe scripts\measure_performance.py
+venv\Scripts\python.exe scripts\make_figures.py
+```
+
+The results go to `backend/evaluation/` and the figures to `backend/journal_figures/`. Do not use the figures in `journal_figures/old/`.
+
 ## Known limits
 
-- **Disease detection does not work yet.** The trained model, `ml_models/multicrop_model_v2.pt`, is not in the repository. Ignore any result until it is added.
+- **Disease detection does not work yet.** The trained model, `ml_models/multicrop_model_v2.pt`, is not in the repository. Until it is added, the app says so and gives no diagnosis.
 - **Crop recommendations by location are rough.** Soil and rainfall values are estimates without a recorded source. A high model probability does not make a result reliable.
 - The District History tab covers 8 states and uses crop records up to 2014.
+- Before putting the app online: there is no limit on new registrations, failed logins are counted per server process, and the API documentation at `/docs` is public.
 - Login tokens last 30 minutes by default. There is no password reset yet.
 - **Demand is estimated** from population and use per person, not measured. ALIP is assumed to handle 10% of it.
 - Prices, demand levels and region details are estimates, not live market data. The state prices on the listing form are from 29 December 2026.

@@ -16,6 +16,7 @@ from routes.shipments import router as shipments_router
 from config.database import ping_database
 from config.settings import settings
 from middleware.auth_middleware import get_current_user, require_farmer
+from middleware.request_guard import RequestGuard
 from services import (
     listing_store, notification_store, schedule, shipment_store, supply_history_service, user_store,
 )
@@ -61,6 +62,7 @@ async def database_error_handler(request: Request, error: PyMongoError):
         content={"detail": "Database connection unavailable"},
     )
 
+app.add_middleware(RequestGuard)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins,
@@ -87,7 +89,8 @@ app.include_router(region_router, prefix="/market", tags=["regions"], dependenci
 async def root():
     return {
         "message": "Welcome to ALIP API",
-        "status": "running"
+        "status": "running",
+        "demo": settings.demo_data,  # the website then shows a "Demo data" bar
     }
 
 @app.get("/health/database")

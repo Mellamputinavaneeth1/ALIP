@@ -111,13 +111,14 @@ def evaluate_noise_robustness(noise_levels=None):
     model.fit(X_train, y_train)
     
     results = {}
+    random = np.random.default_rng(42)  # the same result every time
     
     print("\n--- Noise Robustness Results ---")
     for noise in noise_levels:
         accuracies = []
         for _ in range(10):
             std_devs = X_test.std(axis=0)
-            noise_matrix = np.random.normal(0, noise * std_devs, X_test.shape)
+            noise_matrix = random.normal(0, noise * std_devs, X_test.shape)
             X_test_noisy = X_test + noise_matrix
             
             acc = model.score(X_test_noisy, y_test)

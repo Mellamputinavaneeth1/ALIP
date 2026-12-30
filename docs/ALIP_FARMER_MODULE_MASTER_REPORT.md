@@ -1,5 +1,16 @@
 # ALIP Farmer Module: Comprehensive Technical Architecture & Feature Report
 
+> [!WARNING]
+> **Older report, corrected on 30 December 2026.** It describes the plan of October 2026, and parts of it were never built. The current description is [ALIP_Complete_Project_Documentation.md](ALIP_Complete_Project_Documentation.md). If the two differ, that one is right.
+>
+> | This report says | Finished system |
+> |---|---|
+> | Disease detection works | The trained EfficientNet-B0 file is missing. The app gives no diagnosis until it is added |
+> | Soil values by district | Soil and rainfall by location are rough estimates, so those recommendations are weak |
+> | Crop model accuracy | 99.3% on its own dataset, not on real farms |
+> | District model for all of India | 8 states, with records up to 2014 |
+> | Listings feed institutional buyers directly | A broker sends a request and the farmer accepts or rejects it |
+
 **Platform:** AgriLink Intelligence Platform (ALIP)  
 **Target User Persona:** Indian Agricultural Producers (Smallholders, Commercial Farmers, Farmer Producer Organizations)  
 **System Version:** `v2.1-hybrid`  
