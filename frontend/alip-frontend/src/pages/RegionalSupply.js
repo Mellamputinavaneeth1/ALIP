@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { getCropSupply, getErrorMessage, getRegionalSupply } from '../services/api';
 import { CropOptions, MarketPage, RegionOptions, kg, placeName, pricePerKg, useMarketLists } from '../components/Market';
@@ -97,7 +98,8 @@ function CropTable({ regions }) {
 export default function RegionalSupply() {
   const lists = useMarketLists();
   const [view, setView] = useState('region');   // region | crop
-  const [chosen, setChosen] = useState('');
+  const [params] = useSearchParams();           // a notification can link to one region
+  const [chosen, setChosen] = useState(params.get('region') || '');
   const [result, setResult] = useState(null);
 
   useEffect(() => {

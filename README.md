@@ -30,7 +30,7 @@ Copy-Item .env.example .env
 
 Open `backend/.env` and fill in the values. The file explains each one. Never commit it or share it.
 
-**No database yet?** Set `STORAGE_MODE=local`. Users, listings and daily supply are then saved in files on your computer. Shipments and ratings need MongoDB.
+**No database yet?** Set `STORAGE_MODE=local`. Users, listings, daily supply and notifications are then saved in files on your computer. Shipments and ratings need MongoDB.
 
 ## 2. Start the backend
 

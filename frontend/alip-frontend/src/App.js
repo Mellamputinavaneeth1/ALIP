@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { NotificationProvider } from './context/NotificationContext';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import FarmerDashboard from './pages/FarmerDashboard';
@@ -27,6 +28,7 @@ function ProtectedRoute({ children, role }) {
 function App() {
   return (
     <AuthProvider>
+      <NotificationProvider>
       <BrowserRouter>
         <Toaster position="top-right" />
         <Routes>
@@ -78,7 +80,7 @@ function App() {
             <ProtectedRoute role="broker"><AllListings /></ProtectedRoute>
           } />
           <Route path="/notifications" element={
-            <ProtectedRoute role="broker"><Notifications /></ProtectedRoute>
+            <ProtectedRoute><Notifications /></ProtectedRoute>
           } />
           <Route path="/profile" element={
            <ProtectedRoute>
@@ -88,6 +90,7 @@ function App() {
 
         </Routes>
       </BrowserRouter>
+      </NotificationProvider>
     </AuthProvider>
   );
 }

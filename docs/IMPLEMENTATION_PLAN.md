@@ -18,8 +18,8 @@ Every module has code, and much of it is good. The main problems are missing lin
 | 2 | Crop recommendation | Done, except sourced soil data | Soil and rainfall are unsourced estimates, so results by location are weak |
 | 3 | Disease detection | Blocked | The trained model file is not in the repository |
 | 4 | Weather advisory | Done | Live weather and Gemini have not been tried with real keys |
-| 5 | Market operations | Done | Not tried with a real MongoDB database. The fixed alert limits are too low |
-| 6 | Notifications | Partly done | No polling, no saved history shown, no farmer access |
+| 5 | Market operations | Done | Not tried with a real MongoDB database. Some limits still need agreement |
+| 6 | Notifications | Done | Not tried with a real MongoDB database or live weather |
 | 7 | Demand analysis | Partly done | 45% of the ranking score is the same for every destination |
 
 ### Work order
@@ -324,19 +324,31 @@ A module is done only when its acceptance checks pass, its automated tests pass,
 
 **Tasks**
 
-- [ ] 6.0 Base supply alerts on the region's own past (see Module 5), or agree on new fixed limits.
-- [ ] 6.1 Create one notification service that other modules call when something happens.
-- [ ] 6.2 Store recipient (user, role or region), type, message, link, time created and time read.
-- [ ] 6.3 Avoid repeats: update an active alert instead of creating a copy, and close it when the problem ends.
-- [ ] 6.4 Add endpoints to list, count unread, mark as read and mark all as read.
-- [ ] 6.5 Check for new notifications about every 30 seconds, and pause while the tab is hidden. Show an unread count on both dashboards.
-- [ ] 6.6 Add triggers: supply alerts, interest in a listing, shipment changes and severe weather.
+- [x] 6.0 Base supply alerts on the region's own past (see Module 5), or agree on new fixed limits.
+- [x] 6.1 Create one notification service that other modules call when something happens.
+- [x] 6.2 Store recipient (user, role or region), type, message, link, time created and time read.
+- [x] 6.3 Avoid repeats: update an active alert instead of creating a copy, and close it when the problem ends.
+- [x] 6.4 Add endpoints to list, count unread, mark as read and mark all as read.
+- [x] 6.5 Check for new notifications about every 30 seconds, and pause while the tab is hidden. Show an unread count on both dashboards.
+- [x] 6.6 Add triggers: supply alerts, interest in a listing, shipment changes and severe weather.
 
 **Acceptance checks**
 
 - Farmers and brokers each see only their own notifications.
 - A new alert appears without refreshing the page.
 - Read state and history remain after logging out and in.
+
+**Result**
+
+- All three acceptance checks pass in the backend tests and were tried in a browser with sample data.
+- **Supply alerts (6.0):** a region is compared with its own last 30 days, and the change must be at least 1,000 kg. The fixed limits are only shown as the basic check on the Regional Supply screen.
+- **Who is told what:** farmers hear about offers, cancelled deals, expired listings, dangerous weather and unusual supply in their own region. Brokers hear about answers from farmers, changed or closed listings, their shipments and unusual supply anywhere.
+- **No repeats:** an open alert is updated, not copied. It is marked "Ended" when the problem is over. If it returns within 24 hours, it does not count as new.
+- **Weather:** checked every 3 hours for each place where a farmer lives. It uses the forecast for the next 24 hours: above 40 °C, below 5 °C, or at least 64.5 mm of rain ("heavy rain" of the India Meteorological Department). The weather screen still calls 10 mm heavy rain; agree on one value.
+- The screen asks for new notifications every 30 seconds and stops while the tab is hidden. This is polling, as the document describes, not live messaging.
+- Notifications are saved in `market_alerts`, the collection named in the document. Other modules send them through `backend/services/notification_service.py`.
+- A farmer needs a place in their profile to receive weather and supply alerts.
+- Shipment messages are tested only with sample shipments, because shipments need MongoDB.
 
 ---
 

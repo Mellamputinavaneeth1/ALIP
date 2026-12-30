@@ -9,6 +9,7 @@ from data.crops import CROPS, PERISHABILITY_TIERS, resolve_crop
 from data.regions import REGIONS, resolve_region
 from models.market import InterestDecision, InterestInput, ListingAction, ListingInput
 from services import listing_store
+from services import notification_service as notifications
 from services.listing_store import Filters
 from services.regional_supply_service import record_pairs
 
@@ -203,15 +204,19 @@ async def edit(listing_id: str, data: ListingInput, farmer: dict) -> dict:
     listing = await _owned(listing_id, farmer)
     if listing["status"] not in ("available", "withdrawn"):
         raise ListingError(f"A {listing['status']} listing cannot be changed.", 409)
-    before = _pair(listing)
+    before, waiting = _pair(listing), []
     fields, notes = _fields(data)
     if any(listing.get(key) != fields[key] for key in ("location", "crop_name", "quantity_kg", "price_per_kg")):
         # A broker agreed to the old offer, not to this one
-        _set_pending(listing, "outdated")
+        waiting = _set_pending(listing, "outdated")
     listing.update(fields, contact=fields["contact"] or farmer.get("phone"),
                    farmer_name=farmer["full_name"], expires_at=_end_date(fields["crop_name"]))
     await _save(listing)
     await record_pairs([before, _pair(listing)])
+    for broker_id in waiting:
+        await _tell_broker(broker_id, "A listing has changed",
+                           f"{farmer['full_name']} changed the listing {_name(listing)}. "
+                           "Your request was cancelled. You can send a new one.")
     return {"listing": for_owner(listing), "notes": notes}
 
 
@@ -232,8 +237,11 @@ async def change_status(listing_id: str, action: ListingAction, farmer: dict) ->
     allowed, new_status = _ACTIONS[action]
     if listing["status"] not in allowed:
         raise ListingError(f"This cannot be done while the listing is {listing['status']}.", 409)
+    waiting, partner = [], None
     if action in (ListingAction.sold, ListingAction.withdraw):
-        _set_pending(listing, "closed")
+        waiting = _set_pending(listing, "closed")
+    if listing["status"] == "reserved":
+        partner = next(i["broker_id"] for i in listing["interests"] if i["status"] == "accepted")
     if action == ListingAction.release:
         _cancel_deal(listing)
     if new_status == "available":
@@ -243,6 +251,13 @@ async def change_status(listing_id: str, action: ListingAction, farmer: dict) ->
     listing["status"] = new_status
     await _save(listing)
     await record_pairs([_pair(listing)])
+    for broker_id in waiting:
+        await _tell_broker(broker_id, "A listing has closed", f"{_name(listing)} is no longer for sale.")
+    if partner and action == ListingAction.sold:
+        await _tell_broker(partner, "Deal completed", f"{farmer['full_name']} marked {_name(listing)} as sold to you.")
+    if partner and action == ListingAction.release:
+        await _tell_broker(partner, "Deal cancelled", f"{farmer['full_name']} cancelled the deal for {_name(listing)}.",
+                           "warning")
     return for_owner(listing)
 
 
@@ -261,7 +276,23 @@ async def decide(listing_id: str, broker_id: str, decision: InterestDecision, fa
         listing["agreed_price_per_kg"] = interest["offer_price_per_kg"] or listing["price_per_kg"]
     await _save(listing)
     await record_pairs([_pair(listing)])
+    if decision == InterestDecision.accept:
+        await _tell_broker(broker_id, "Your offer was accepted",
+                           f"{farmer['full_name']} accepted your offer for {_name(listing)} at "
+                           f"{_rupees(listing['agreed_price_per_kg'])}. Open your requests for the contact details.")
+    else:
+        await _tell_broker(broker_id, "Your offer was not accepted",
+                           f"{farmer['full_name']} did not accept your offer for {_name(listing)}.")
     return for_owner(listing)
+
+
+async def announce_expired() -> None:
+    """Tells farmers about listings that ran out in the last two days. Runs every hour."""
+    for listing in await listing_store.expired_since(utc_now() - datetime.timedelta(days=2)):
+        await notifications.send(
+            notifications.one_user(listing["farmer_id"]), "listing", "Your listing has expired",
+            f"Brokers no longer see {_name(listing)}. Renew it if you still have the crop.", "/my-listings",
+            once=f"expired:{listing['_id']}:{listing['expires_at']:%Y-%m-%dT%H:%M}")
 
 
 # ── Brokers ───────────────────────────────────────────────────────────────────
@@ -314,6 +345,8 @@ async def ask(listing_id: str, data: InterestInput, broker: dict) -> dict:
     }
     listing["interests"] = [i for i in listing.get("interests", []) if i is not previous] + [interest]
     await _save(listing)
+    offer = f"offers {_rupees(data.offer_price_per_kg)}" if data.offer_price_per_kg else "accepts your price"
+    await _tell_farmer(listing, "A broker wants your crop", f"{broker['full_name']} {offer} for {_name(listing)}.")
     return for_broker(listing, broker_id)
 
 
@@ -322,7 +355,8 @@ async def withdraw_interest(listing_id: str, broker: dict) -> dict:
     interest = _interest_of(listing, str(broker["_id"])) if listing else None
     if not interest:
         raise ListingError(NOT_FOUND, 404)
-    if interest["status"] == "accepted" and listing["status"] == "reserved":
+    had_deal = interest["status"] == "accepted" and listing["status"] == "reserved"
+    if had_deal:
         _cancel_deal(listing)
         listing["status"] = "available"
     elif interest["status"] != "pending":
@@ -330,6 +364,10 @@ async def withdraw_interest(listing_id: str, broker: dict) -> dict:
     interest["status"] = "cancelled"
     await _save(listing)
     await record_pairs([_pair(listing)])
+    if had_deal:
+        await _tell_farmer(listing, "Deal cancelled",
+                           f"{broker['full_name']} cancelled the deal for {_name(listing)}. Your listing is open again.",
+                           "warning")
     return for_broker(listing, str(broker["_id"]))
 
 
@@ -369,10 +407,28 @@ def _interest_of(listing: dict, broker_id: str) -> dict | None:
     return next((i for i in listing.get("interests", []) if i["broker_id"] == broker_id), None)
 
 
-def _set_pending(listing: dict, status: str) -> None:
-    for interest in listing.get("interests", []):
-        if interest["status"] == "pending":
-            interest["status"] = status
+def _set_pending(listing: dict, status: str) -> list[str]:
+    """Ends the waiting requests. Returns the brokers who sent them."""
+    waiting = [i for i in listing.get("interests", []) if i["status"] == "pending"]
+    for interest in waiting:
+        interest["status"] = status
+    return [interest["broker_id"] for interest in waiting]
+
+
+def _name(listing: dict) -> str:
+    """For example "500 kg of Onion in Pune"."""
+    place = resolve_region(listing["location"]) or listing["location"].title()
+    return f"{listing['quantity_kg']:,.0f} kg of {market_info.crop_label(listing['crop_name'])} in {place}"
+
+
+async def _tell_farmer(listing: dict, title: str, message: str, severity: str = "info") -> None:
+    await notifications.send(notifications.one_user(listing["farmer_id"]), "listing", title, message,
+                             "/my-listings", severity)
+
+
+async def _tell_broker(broker_id: str, title: str, message: str, severity: str = "info") -> None:
+    await notifications.send(notifications.one_user(broker_id), "listing", title, message,
+                             "/listings?view=requests", severity)
 
 
 def _cancel_deal(listing: dict) -> None:

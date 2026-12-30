@@ -48,3 +48,6 @@ EVAPORATION_RANGE = (-1, 0, 5, 10)
 # ── Alerts. Project choice ────────────────────────────────────────────────────
 HEAT_ALERT = 40
 HUMIDITY_ALERT = 90
+# A notification is sent only from "heavy rain" as the India Meteorological
+# Department defines it, so farmers do not get one on every monsoon day.
+HEAVY_RAIN_WARNING = 64.5                                   # mm in 24 hours

@@ -44,6 +44,14 @@ async def find_by_id(user_id: str) -> dict | None:
     return await users_collection.find_one({"_id": ObjectId(user_id)})
 
 
+async def farmer_locations() -> list[str]:
+    """Every place where at least one farmer lives, for weather warnings."""
+    if settings.uses_local_storage:
+        return await local_auth_store.farmer_locations()
+    found = await users_collection.distinct("location", {"role": "farmer"})
+    return [place for place in found if place]
+
+
 async def insert(user: dict) -> str:
     if await find_by_email(user["email"]):
         raise EmailAlreadyUsed

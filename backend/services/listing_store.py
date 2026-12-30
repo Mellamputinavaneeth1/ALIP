@@ -202,6 +202,16 @@ async def totals(filters: Filters) -> list[dict]:
     return sorted(rows, key=lambda row: (row["region"], row["crop"]))
 
 
+async def expired_since(start: datetime.datetime) -> list[dict]:
+    """Listings with an owner that ran out between `start` and now."""
+    now = utc_now()
+    return await _find_newest(
+        {"status": "available", "farmer_id": {"$ne": None}, "expires_at": {"$gt": start, "$lte": now}},
+        lambda item: item["status"] == "available" and item.get("farmer_id")
+        and item.get("expires_at") and start < item["expires_at"] <= now,
+    )
+
+
 async def of_farmer(farmer_id: str) -> list[dict]:
     return await _find_newest({"farmer_id": farmer_id}, lambda item: item.get("farmer_id") == farmer_id)
 

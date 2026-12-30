@@ -2,6 +2,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
+import NotificationBell from '../components/NotificationBell';
 
 export default function FarmerDashboard() {
   const { user, logout } = useAuth();
@@ -48,6 +49,13 @@ export default function FarmerDashboard() {
       description: 'Edit your listings and answer brokers',
       color:       '#16a085',
       path:        '/my-listings'
+    },
+    {
+      icon:        '🔔',
+      title:       'Notifications',
+      description: 'Offers, weather warnings and supply alerts',
+      color:       '#c0392b',
+      path:        '/notifications'
     }
   ];
 
@@ -66,6 +74,7 @@ export default function FarmerDashboard() {
           <span style={styles.welcome}>
             👨‍🌾 {user?.full_name}
           </span>
+          <NotificationBell style={styles.logoutBtn} />
           <button
                style={styles.logoutBtn}
                onClick={() => navigate('/profile')}
@@ -119,7 +128,9 @@ const styles = {
     padding:        '16px 32px',
     display:        'flex',
     alignItems:     'center',
-    justifyContent: 'space-between'
+    justifyContent: 'space-between',
+    flexWrap:       'wrap',
+    gap:            '12px'
   },
   
   headerLeft: {
@@ -131,9 +142,9 @@ const styles = {
   headerTitle: { color: 'white', margin: '0', fontSize: '22px' },
   headerSub:   { color: '#a8d5b5', margin: '0', fontSize: '12px' },
   headerRight: {
-    display:    'flex',
+    flexWrap: 'wrap', display:    'flex',
     alignItems: 'center',
-    gap:        '16px'
+    gap:        '10px'
   },
   welcome: {
     color:      'white',

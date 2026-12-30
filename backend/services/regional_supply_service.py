@@ -6,7 +6,6 @@ one region can be far too much in another. The fixed limit from the original
 design is reported separately. The predicted limit of Module 7 is not used here.
 """
 
-import asyncio
 import datetime
 import logging
 import statistics
@@ -16,7 +15,7 @@ from pymongo.errors import PyMongoError
 from config.clock import india_today
 from data import market_info
 from data.regions import REGIONS, resolve_region
-from services import listing_store, supply_history_service
+from services import listing_store, notification_service, supply_alerts, supply_history_service
 from services.demand_analysis import classify_supply, get_demand_threshold
 from services.listing_store import Filters
 
@@ -26,7 +25,6 @@ logger = logging.getLogger("uvicorn.error")
 COMPARE_DAYS = 30
 DAYS_NEEDED = 7
 LOWER_THAN_USUAL, HIGHER_THAN_USUAL = 0.7, 1.3
-RECORD_EVERY_SECONDS = 3600
 
 NOTE = ("These are listings on ALIP, not all produce in the region. "
         "Harvest months and growing areas are approximate.")
@@ -98,34 +96,33 @@ async def crop_by_region(crop: str) -> dict:
     }
 
 
-# ── Daily record, needed for the comparison and by Module 7 ───────────────────
+# ── Daily record, needed for the comparison, the alerts and Module 7 ──────────
 
 async def record_pairs(pairs: list[tuple[str, str]]) -> None:
-    """Saves today's total for these region and crop pairs.
+    """Saves today's total for these region and crop pairs and checks for alerts.
 
     A failure is logged and does not undo the change to the listing.
     """
+    today = india_today()
     try:
         for region, crop in dict.fromkeys(pairs):
             rows = await listing_store.totals(Filters(crop=crop, regions=[region]))
             row = rows[0] if rows else {"quantity_kg": 0, "listings": 0}
             await supply_history_service.record_supply(region, crop, row["quantity_kg"], row["listings"])
+            level = supply_level(row["quantity_kg"], await _past_days(region, crop, today))
+            await supply_alerts.check(region, crop, row["quantity_kg"], level, today.month)
     except PyMongoError as error:
         logger.error("Could not record regional supply: %s", type(error).__name__)
 
 
 async def record_today() -> None:
-    """Saves today's total for every pair on offer now or in the last 30 days."""
+    """Saves today's total for every pair on offer now or in the last 30 days.
+
+    Runs every hour, so days without any change are recorded too.
+    """
     open_now = [(row["region"], row["crop"]) for row in await listing_store.totals(Filters())]
     recent = await supply_history_service.recent_pairs(COMPARE_DAYS)
     await record_pairs(open_now + recent)
-
-
-async def record_regularly() -> None:
-    """Runs while the app is running, so days without any change are recorded too."""
-    while True:
-        try:
-            await record_today()
-        except Exception as error:  # one failed hour must not stop the later ones
-            logger.error("Could not record regional supply: %s", type(error).__name__)
-        await asyncio.sleep(RECORD_EVERY_SECONDS)
+    # Pairs without supply for a long time are no longer checked, so end their alerts
+    checked = {supply_alerts.key_of(region, crop) for region, crop in open_now + recent}
+    await notification_service.close_others(supply_alerts.PREFIX, checked)

@@ -1,6 +1,5 @@
-import asyncio
 import logging
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
@@ -15,8 +14,8 @@ from routes.notifications import router as notifications_router
 from routes.region_routes import router as region_router    
 from config.database import ping_database
 from config.settings import settings
-from middleware.auth_middleware import get_current_user, require_broker, require_farmer
-from services import listing_store, regional_supply_service, supply_history_service, user_store
+from middleware.auth_middleware import get_current_user, require_farmer
+from services import listing_store, notification_store, schedule, supply_history_service, user_store
 from pymongo.errors import PyMongoError
 
 logger = logging.getLogger("uvicorn.error")
@@ -25,18 +24,15 @@ logger = logging.getLogger("uvicorn.error")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     if settings.uses_local_storage:
-        logger.warning("STORAGE_MODE=local: only users, listings and daily supply are saved, in local files")
+        logger.warning("STORAGE_MODE=local: shipments, ratings and disease scans are not saved. The rest is in local files")
     else:
-        for store in (user_store, listing_store, supply_history_service):
+        for store in (user_store, listing_store, supply_history_service, notification_store):
             try:
                 await store.create_indexes()
             except PyMongoError as error:
                 logger.error("Could not create indexes for %s: %s", store.__name__, error)
-    recorder = asyncio.create_task(regional_supply_service.record_regularly())
-    yield
-    recorder.cancel()
-    with suppress(asyncio.CancelledError):
-        await recorder
+    async with schedule.running():
+        yield
 
 
 app = FastAPI(
@@ -73,7 +69,6 @@ app.add_middleware(
 # "/auth/register" and "/auth/login". The market and region routes are open to
 # both roles unless the route itself says require_broker.
 farmers_only = [Depends(require_farmer)]
-brokers_only = [Depends(require_broker)]
 logged_in = [Depends(get_current_user)]
 
 app.include_router(auth_router)
@@ -81,7 +76,7 @@ app.include_router(disease_router, dependencies=farmers_only)
 app.include_router(weather_router, dependencies=farmers_only)
 app.include_router(crop_router, dependencies=farmers_only)
 app.include_router(market_router, dependencies=logged_in)
-app.include_router(notifications_router, dependencies=brokers_only)
+app.include_router(notifications_router, dependencies=logged_in)
 app.include_router(region_router, prefix="/market", tags=["regions"], dependencies=logged_in)
 
 @app.get("/")

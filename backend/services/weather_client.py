@@ -58,6 +58,10 @@ def clear_cache() -> None:
     _cache.clear()
 
 
+def is_set_up() -> bool:
+    return bool(os.getenv("WEATHER_API_KEY", "").strip())
+
+
 async def _send(url: str, params: dict) -> httpx.Response:
     async with httpx.AsyncClient(timeout=ATTEMPT_SECONDS) as client:
         return await client.get(url, params=params)

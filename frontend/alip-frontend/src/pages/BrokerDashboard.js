@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { getMarketSummary } from '../services/api';
 import toast from 'react-hot-toast';
+import NotificationBell from '../components/NotificationBell';
 
 
 export default function BrokerDashboard() {
@@ -56,7 +57,7 @@ const modules = [
     {
       icon:        '🔔',
       title:       'Notifications',
-      description: 'View market alerts and supply notifications',
+      description: 'Answers from farmers and unusual supply',
       color:       '#e74c3c',
       path:        '/notifications'
     }
@@ -74,6 +75,7 @@ const modules = [
         </div>
         <div style={styles.headerRight}>
           <span style={styles.welcome}>🏪 {user?.full_name}</span>
+          <NotificationBell style={styles.logoutBtn} />
           <button
             style={styles.logoutBtn}
               onClick={() => navigate('/profile')}
@@ -148,13 +150,15 @@ const styles = {
     padding:        '16px 32px',
     display:        'flex',
     alignItems:     'center',
-    justifyContent: 'space-between'
+    justifyContent: 'space-between',
+    flexWrap:       'wrap',
+    gap:            '12px'
   },
   headerLeft:  { display: 'flex', alignItems: 'center', gap: '12px' },
   logo:        { fontSize: '32px' },
   headerTitle: { color: 'white', margin: '0', fontSize: '22px' },
   headerSub:   { color: '#9fa8da', margin: '0', fontSize: '12px' },
-  headerRight: { display: 'flex', alignItems: 'center', gap: '16px' },
+  headerRight: { flexWrap: 'wrap', display: 'flex', alignItems: 'center', gap: '10px' },
   welcome:     { color: 'white', fontSize: '14px', fontWeight: '600' },
   logoutBtn: {
     padding:      '8px 16px',
