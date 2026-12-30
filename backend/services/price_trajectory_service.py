@@ -6,30 +6,8 @@ Uses analytical polynomial decay calibrated by perishability tier.
 
 from typing import Dict, List, Optional
 
+from data.crops import BASE_PRICES, DEFAULT_TIER, ELASTICITY, PERISHABILITY_TIERS
 
-# ─── Perishability Tiers ───────────────────────────────
-PERISHABILITY_TIERS = {
-    "tomato": 1, "sugarcane": 1, "banana": 1,
-    "maize": 2, "groundnut": 2, "potato": 2, "onion": 2,
-    "rice": 3, "wheat": 3, "cotton": 3, "soybean": 3,
-}
-DEFAULT_TIER = 3
-
-# ─── Base Prices (₹/kg) ───────────────────────────────
-BASE_PRICES = {
-    "rice": 22, "wheat": 21, "maize": 18, "cotton": 65,
-    "sugarcane": 3, "groundnut": 55, "soybean": 43,
-    "tomato": 30, "banana": 25, "potato": 15, "onion": 20,
-    "default": 25
-}
-
-# ─── Price Elasticity (how fast prices drop) ───────────
-ELASTICITY = {
-    "rice": 0.35, "wheat": 0.30, "maize": 0.40, "cotton": 0.25,
-    "sugarcane": 0.20, "groundnut": 0.45, "soybean": 0.38,
-    "tomato": 0.60, "banana": 0.55, "potato": 0.45, "onion": 0.50,
-    "default": 0.35
-}
 
 # Acceleration factor by perishability tier
 TIER_ACCELERATION = {1: 1.15, 2: 1.05, 3: 1.00}

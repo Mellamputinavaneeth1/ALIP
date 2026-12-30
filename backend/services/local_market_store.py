@@ -1,10 +1,11 @@
 import json
 import uuid
-from pathlib import Path
 from threading import Lock
 
+from config.settings import settings
 
-STORE_PATH = Path(__file__).resolve().parents[1] / "data" / "local_market_listings.json"
+
+STORE_PATH = settings.local_data_dir / "local_market_listings.json"
 _lock = Lock()
 
 

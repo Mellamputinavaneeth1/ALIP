@@ -1,0 +1,88 @@
+# ALIP: AgriLink Intelligence Platform
+
+A decision-support web app for farmers and brokers. Farmers get crop, disease and weather advice and can list their harvest. Brokers can view supply, analyse demand and find markets.
+
+- **Backend:** Python and FastAPI, in `backend/`
+- **Frontend:** React, in `frontend/alip-frontend/`
+- **Model training scripts:** `ml_models/` and `backend/ml/`
+- **Current status and next steps:** [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)
+
+## What you need
+
+- Python 3.11
+- Node.js 20 or newer
+- A MongoDB database (MongoDB Atlas works), unless you use local mode
+- An OpenWeatherMap key for the weather features
+- A Google Gemini key (optional)
+
+The commands below are for Windows PowerShell. Run each block from the main project folder.
+
+If Git reports "Filename too long" while cloning, use `git clone -c core.longpaths=true <address>`.
+
+## 1. Set up the backend
+
+```powershell
+cd backend
+python -m venv venv
+venv\Scripts\python.exe -m pip install -r requirements.txt
+Copy-Item .env.example .env
+```
+
+Open `backend/.env` and fill in the values. The file explains each one. Never commit it or share it.
+
+**No database yet?** Set `STORAGE_MODE=local`. Users and listings are then saved in files on your computer. Shipments, ratings and supply history need MongoDB.
+
+## 2. Start the backend
+
+```powershell
+cd backend
+venv\Scripts\python.exe -m uvicorn main:app --reload
+```
+
+- API: http://127.0.0.1:8000
+- API documentation: http://127.0.0.1:8000/docs
+- Database check: http://127.0.0.1:8000/health/database
+
+## 3. Start the frontend
+
+In a second terminal:
+
+```powershell
+cd frontend\alip-frontend
+npm install
+npm start
+```
+
+The app opens at http://localhost:3000. If the backend runs somewhere else, copy `.env.example` to `.env` in that folder and change the address.
+
+## 4. Run the tests
+
+```powershell
+cd backend
+venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+venv\Scripts\python.exe -m pytest
+```
+
+The tests need no internet, database or keys. Some are skipped because their training files are too large to publish.
+
+## Requirements files
+
+| File | Use |
+|---|---|
+| `requirements.txt` | Running the app |
+| `requirements-dev.txt` | Running the tests |
+| `requirements-train.txt` | Training models and drawing figures |
+
+## Known limits
+
+- **Disease detection does not work yet.** The trained model, `ml_models/multicrop_model_v2.pt`, is not in the repository. Ignore any result until it is added.
+- **The API is not secured yet.** Do not put it on the public internet until Module 1 of the plan is finished.
+- Prices, demand levels and region details are estimates, not live market data.
+
+## Where shared data lives
+
+- `backend/data/regions.py`: every region, with coordinates and alternative names
+- `backend/data/crops.py`: traded crops, seasons and truck rates
+- `backend/config/settings.py`: checks the settings when the app starts
+
+Change these files instead of adding a second copy elsewhere.

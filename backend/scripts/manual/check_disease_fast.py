@@ -1,3 +1,12 @@
+import os
+import sys
+from pathlib import Path
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+FIELD_IMAGES = BACKEND_DIR.parent / "ml_models" / "real_field_images"
+sys.path.insert(0, str(BACKEND_DIR))
+os.chdir(BACKEND_DIR)
+
 import asyncio
 import os
 import sys
@@ -11,7 +20,7 @@ sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 from services.disease_service import predict_disease
 
 async def test_real_images():
-    test_dir = r"D:\ALIP-TOTAL\ALIP\ml_models\real_field_images"
+    test_dir = str(FIELD_IMAGES)
     if not os.path.exists(test_dir):
         print(f"Directory not found: {test_dir}")
         return

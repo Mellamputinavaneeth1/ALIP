@@ -16,7 +16,10 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 import joblib, os, datetime
 import shap
 
-os.makedirs("data", exist_ok=True)
+from data.crops import (
+    BASE_PRICES, DEFAULT_TRUCK_TYPE, ELASTICITY, PERISHABILITY_TIERS,
+    SEASON_MONTHS, TRANSPORT_RATES,
+)
 
 # ─── Encodings ─────────────────────────────────────────
 CROP_MAP    = {"rice":0,"wheat":1,"maize":2,"cotton":3,
@@ -25,11 +28,6 @@ CROP_MAP    = {"rice":0,"wheat":1,"maize":2,"cotton":3,
 SEASON_MAP  = {"kharif":0,"rabi":1,"zaid":2}
 RTYPE_MAP   = {"urban":0,"semi-urban":1,"rural":2}
 MSIZE_MAP   = {"large":2,"medium":1,"small":0}
-SEASON_MONTHS = {
-    1:"rabi", 2:"rabi", 3:"rabi",  4:"zaid",
-    5:"zaid", 6:"kharif",7:"kharif",8:"kharif",
-    9:"kharif",10:"kharif",11:"rabi",12:"rabi"
-}
 
 # ─── Training Data ─────────────────────────────────────
 # Features: [crop, season, region_type,
@@ -228,7 +226,7 @@ Y_TRAIN = [
     550, 900, 400, 460,
 ]
 
-MODEL_PATH = "data/demand_model.pkl"
+MODEL_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "demand_model.pkl")
 
 # ─── Train Model ───────────────────────────────────────
 def train_demand_model():
@@ -400,31 +398,10 @@ def analyze_supply_trend(
         "breach_level":      breach_level,
         "message":           message
     }
-# ─── Transport Rate Configuration ──────────────────────
-TRANSPORT_RATES = {
-    "small":  {"label": "Small (< 3 tonnes)",  "rate_per_km": 25.0},
-    "medium": {"label": "Medium (3-10 tonnes)", "rate_per_km": 35.0},
-    "large":  {"label": "Large (> 10 tonnes)",  "rate_per_km": 50.0},
-}
-DEFAULT_TRUCK_TYPE = "medium"
-
-# ─── Perishability Tiers ───────────────────────────────
-PERISHABILITY_TIERS = {
-    "tomato": 1, "sugarcane": 1, "banana": 1,
-    "maize": 2, "groundnut": 2, "potato": 2, "onion": 2,
-    "rice": 3, "wheat": 3, "cotton": 3, "soybean": 3,
-}
-
 # ─── Price Sensitivity Database ────────────────────────
 PRICE_SENSITIVITY = {
-    "rice":      {"base_price": 22,  "elasticity": -0.35},
-    "wheat":     {"base_price": 21,  "elasticity": -0.30},
-    "maize":     {"base_price": 18,  "elasticity": -0.40},
-    "cotton":    {"base_price": 65,  "elasticity": -0.25},
-    "sugarcane": {"base_price": 3,   "elasticity": -0.20},
-    "groundnut": {"base_price": 55,  "elasticity": -0.45},
-    "soybean":   {"base_price": 43,  "elasticity": -0.38},
-    "default":   {"base_price": 25,  "elasticity": -0.35}
+    crop: {"base_price": BASE_PRICES[crop], "elasticity": -ELASTICITY[crop]}
+    for crop in BASE_PRICES
 }
 
 def estimate_price_impact(

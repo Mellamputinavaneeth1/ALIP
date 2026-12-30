@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getFullDemandAnalysis, initiateShipment } from '../services/api';
+import { getCrops, getFullDemandAnalysis, getRegions, initiateShipment } from '../services/api';
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid,
   Tooltip, ResponsiveContainer, ReferenceLine, Area, AreaChart
@@ -9,24 +9,6 @@ import toast from 'react-hot-toast';
 import './DemandAnalysis.css';
 
 /* ─── Constants ──────────────────────────────────────── */
-const REGIONS = [
-  'Hyderabad','Warangal','Karimnagar','Nizamabad','Khammam',
-  'Nalgonda','Mahabubnagar','Adilabad','Medak','Rangareddy',
-  'Vijayawada','Guntur','Kurnool','Anantapur','Tirupati',
-  'Visakhapatnam','Rajahmundry','Eluru','Nellore','Ongole',
-  'Kadapa','Srikakulam','Kakinada','Chittoor','Machilipatnam',
-  'Mumbai','Pune','Nagpur','Nashik','Aurangabad',
-  'Chennai','Coimbatore','Madurai',
-  'Bangalore','Mysore',
-  'Delhi','Lucknow','Jaipur','Indore','Bhopal',
-  'Kolkata','Patna','Raipur','Ahmedabad','Surat'
-];
-
-const CROPS = [
-  'rice','wheat','maize','cotton','sugarcane',
-  'groundnut','soybean','tomato','banana','potato','onion'
-];
-
 const TRUCKS = [
   { value: 'small',  label: '🚛 Small — ₹25/km' },
   { value: 'medium', label: '🚚 Medium — ₹35/km' },
@@ -69,6 +51,19 @@ function roiClass(roi) {
 /* ─── Main Component ─────────────────────────────────── */
 export default function DemandAnalysis() {
   const navigate = useNavigate();
+
+  /* Choices, loaded from the backend */
+  const [regions, setRegions] = useState([]);
+  const [crops, setCrops]     = useState([]);
+
+  useEffect(() => {
+    Promise.all([getRegions(), getCrops()])
+      .then(([regionRes, cropRes]) => {
+        setRegions([...regionRes.data.regions].sort());
+        setCrops(cropRes.data.crops);
+      })
+      .catch(() => toast.error('Could not load regions and crops'));
+  }, []);
 
   /* Form state */
   const [region, setRegion]       = useState('');
@@ -155,14 +150,14 @@ export default function DemandAnalysis() {
               <label>Region</label>
               <select value={region} onChange={e => setRegion(e.target.value)}>
                 <option value="">Select region...</option>
-                {REGIONS.map(r => <option key={r} value={r}>{r}</option>)}
+                {regions.map(r => <option key={r} value={r}>{r}</option>)}
               </select>
             </div>
             <div className="da-input-group">
               <label>Crop</label>
               <select value={crop} onChange={e => setCrop(e.target.value)}>
                 <option value="">Select crop...</option>
-                {CROPS.map(c => (
+                {crops.map(c => (
                   <option key={c} value={c}>
                     {c.charAt(0).toUpperCase() + c.slice(1)}
                   </option>

@@ -1,11 +1,12 @@
 import json
 import uuid
 from datetime import datetime
-from pathlib import Path
 from threading import Lock
 
+from config.settings import settings
 
-STORE_PATH = Path(__file__).resolve().parents[1] / "data" / "local_users.json"
+
+STORE_PATH = settings.local_data_dir / "local_users.json"
 _lock = Lock()
 
 

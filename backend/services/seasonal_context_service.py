@@ -7,13 +7,8 @@ based on ICAR/APMC published seasonal patterns.
 import datetime
 from typing import Dict, Optional
 
+from data.crops import SEASON_MONTHS
 
-# ─── Season Determination ──────────────────────────────
-SEASON_MONTHS = {
-    1: "rabi", 2: "rabi", 3: "rabi", 4: "zaid",
-    5: "zaid", 6: "kharif", 7: "kharif", 8: "kharif",
-    9: "kharif", 10: "kharif", 11: "rabi", 12: "rabi"
-}
 
 MONTH_NAMES = {
     1: "January", 2: "February", 3: "March", 4: "April",

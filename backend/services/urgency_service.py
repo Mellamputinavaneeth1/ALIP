@@ -26,32 +26,7 @@ from __future__ import annotations
 
 from typing import Dict, Union
 
-# ---------------------------------------------------------------------------
-# Perishability tiers  (1 = highly perishable, 3 = storable)
-# ---------------------------------------------------------------------------
-# Try to reuse the canonical mapping from demand_ml_service; fall back to a
-# local copy so this module stays self-contained.
-try:
-    from services.demand_ml_service import PERISHABILITY_TIERS  # type: ignore[import-untyped]
-except ImportError:
-    PERISHABILITY_TIERS: Dict[str, int] = {
-        # Tier 1 – highly perishable
-        "tomato": 1,
-        "sugarcane": 1,
-        "banana": 1,
-        # Tier 2 – moderately perishable
-        "maize": 2,
-        "groundnut": 2,
-        "potato": 2,
-        "onion": 2,
-        # Tier 3 – storable
-        "rice": 3,
-        "wheat": 3,
-        "cotton": 3,
-        "soybean": 3,
-    }
-
-DEFAULT_TIER: int = 3
+from data.crops import DEFAULT_TIER, PERISHABILITY_TIERS
 
 # ---------------------------------------------------------------------------
 # Tier multiplier & trend boost look-ups

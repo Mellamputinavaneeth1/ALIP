@@ -1,3 +1,12 @@
+import os
+import sys
+from pathlib import Path
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+FIELD_IMAGES = BACKEND_DIR.parent / "ml_models" / "real_field_images"
+sys.path.insert(0, str(BACKEND_DIR))
+os.chdir(BACKEND_DIR)
+
 import requests
 import time
 import statistics
@@ -117,7 +126,7 @@ print(f"\n{YELLOW}🔄 Testing Disease Detection...{RESET}")
 
 # Find a test image
 image_path = None
-dataset_dir = r"D:\ALIP-TOTAL\ALIP\ml_models\dataset\Tomato___Early_blight"
+dataset_dir = str(BACKEND_DIR.parent / "ml_models/dataset/Tomato___Early_blight")
 if os.path.exists(dataset_dir):
     images = os.listdir(dataset_dir)
     if images:
@@ -137,7 +146,7 @@ else:
 
 # ─── 8. Model Information ───────────────────────────────────
 print(f"\n{BOLD}{BLUE}📊 Model Information{RESET}")
-model_path = r"D:\ALIP-TOTAL\ALIP\ml_models\model.pt"
+model_path = str(BACKEND_DIR.parent / "ml_models/model.pt")
 if os.path.exists(model_path):
     size_mb = os.path.getsize(model_path) / (1024 * 1024)
     print(f"   Model Size:     {size_mb:.2f} MB")
@@ -147,7 +156,7 @@ if os.path.exists(model_path):
     print(f"   Recall:         97.34%")
 
 # ─── 9. Crop Model Information ──────────────────────────────
-crop_model_path = r"D:\ALIP-TOTAL\ALIP\backend\data\crop_model.pkl"
+crop_model_path = str(BACKEND_DIR.parent / "backend/data/crop_model.pkl")
 if os.path.exists(crop_model_path):
     size_kb = os.path.getsize(crop_model_path) / 1024
     print(f"\n{BOLD}{BLUE}📊 Crop Recommendation Model{RESET}")

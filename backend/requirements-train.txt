@@ -1,0 +1,7 @@
+# For model training, data downloads and figures. Not needed to run the app.
+-r requirements.txt
+matplotlib==3.10.8
+seaborn==0.13.2
+xgboost==3.2.0
+geopandas==1.2.1
+cdsapi==0.7.7

@@ -1,29 +1,22 @@
 from motor.motor_asyncio import AsyncIOMotorClient
-from dotenv import load_dotenv
-import os
 
-load_dotenv()
+from config.local_database import LocalDatabase
+from config.settings import settings
 
-MONGODB_URL = os.getenv("MONGODB_URL")
-DATABASE_NAME = os.getenv("DATABASE_NAME")
-
-if not MONGODB_URL:
-    raise RuntimeError("MONGODB_URL is not configured")
-
-if not DATABASE_NAME:
-    raise RuntimeError("DATABASE_NAME is not configured")
-
-client = AsyncIOMotorClient(
-    MONGODB_URL,
-    serverSelectionTimeoutMS=5000,
-    connectTimeoutMS=5000,
-    socketTimeoutMS=5000,
-)
-db = client[DATABASE_NAME]
+if settings.uses_local_storage:
+    db = LocalDatabase()
+else:
+    client = AsyncIOMotorClient(
+        settings.mongodb_url,
+        serverSelectionTimeoutMS=5000,
+        connectTimeoutMS=5000,
+        socketTimeoutMS=5000,
+    )
+    db = client[settings.database_name]
 
 
 async def ping_database():
-    await client.admin.command("ping")
+    await db.command("ping")
 
 # Collections
 users_collection = db["users"]
