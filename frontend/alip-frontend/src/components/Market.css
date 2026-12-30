@@ -62,6 +62,8 @@
 .mk-badge-available { background: #e2f5e9; }
 .mk-badge-reserved { background: #fff0d6; }
 
+.mk-stars button { padding: 2px 4px; border: none; background: none; cursor: pointer; font-size: 28px; line-height: 1.2; color: #b7791f; }
+
 .mk-request { margin-top: 12px; padding: 12px; border-radius: 10px; background: #f5f6fa; }
 
 .mk-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 16px; margin-bottom: 20px; }

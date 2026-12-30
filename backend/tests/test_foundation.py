@@ -97,11 +97,6 @@ def test_listing_works_without_a_database(client, farmer, broker):
     assert [(row["crop"], row["quantity_kg"]) for row in crops] == [("rice", 500)]
 
 
-def test_database_only_feature_gives_503_in_local_mode(client, broker):
-    response = client.get("/market/demand/shipments/mine", headers=broker["headers"])
-    assert response.status_code == 503
-
-
 def test_crop_recommendation_uses_weather(client, farmer, fake_weather):
     result = client.post("/crop/recommend", json={"location": "Hyderabad", "season": "kharif"},
                          headers=farmer["headers"]).json()

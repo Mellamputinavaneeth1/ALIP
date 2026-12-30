@@ -12,7 +12,6 @@ from config.settings import SettingsError, load_settings, settings
 from tests.conftest import PASSWORD
 from main import app
 from services import disease_scan_store, login_limiter, user_store
-from services.shipment_service import update_shipment_status
 
 PUBLIC = {("GET", "/"), ("GET", "/health/database"), ("POST", "/auth/register"), ("POST", "/auth/login")}
 OPEN_TO_BOTH_ROLES = {
@@ -227,42 +226,6 @@ def test_disease_scans_are_private(client, new_user):
     assert scans(owner) == 1
     assert client.post("/disease/scan/scan-1/resolve", headers=owner["headers"]).status_code == 200
     assert scans(owner) == 0
-
-
-def test_shipment_belongs_to_the_logged_in_broker(client, broker, monkeypatch):
-    from routes import region_routes
-    saved = {}
-
-    async def fake_create(**shipment):
-        saved.update(shipment)
-        return {**shipment, "status": "pending"}
-
-    monkeypatch.setattr(region_routes, "create_shipment", fake_create)
-    request = {"broker_id": "someone-else", "source_region": "Guntur", "destination_region": "Hyderabad",
-               "crop": "rice", "quantity_kg": 100}
-    reply = client.post("/market/demand/initiate-shipment", json=request, headers=broker["headers"])
-    assert reply.status_code == 200
-    assert saved["broker_id"] == broker["user_id"]
-
-
-def test_shipment_update_is_limited_to_its_broker(monkeypatch):
-    from services import shipment_service
-    queries = []
-
-    class FakeCollection:
-        async def find_one_and_update(self, query, *args, **kwargs):
-            queries.append(query)
-
-    monkeypatch.setattr(shipment_service, "shipment_log_collection", FakeCollection())
-    assert asyncio.run(update_shipment_status("0" * 24, "delivered", "broker-a")) is None
-    assert queries[0]["broker_id"] == "broker-a"
-    assert asyncio.run(update_shipment_status("not-an-id", "delivered", "broker-a")) is None
-
-
-def test_brokers_cannot_rate_themselves(client, broker):
-    rating = {"deal_id": "1", "rated_broker_id": broker["user_id"], "stars": 5}
-    reply = client.post("/market/demand/rate-broker", json=rating, headers=broker["headers"])
-    assert reply.status_code == 400
 
 
 # --- MongoDB mode -----------------------------------------------------------

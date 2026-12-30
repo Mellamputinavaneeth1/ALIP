@@ -27,17 +27,7 @@ import numpy as np
 from scipy.stats import kendalltau
 from itertools import combinations
 
-
-# ─── Factor Weights (mirror from market_ranking_service) ──
-FULL_WEIGHTS = {
-    "demand_gap":       0.20,
-    "price_advantage":  0.15,
-    "transport":        0.15,
-    "reliability":      0.20,
-    "storage":          0.10,
-    "weather":          0.10,
-    "saturation":       0.10,
-}
+from services.market_ranking_service import WEIGHTS as FULL_WEIGHTS
 
 
 def _compute_composite(scores: dict, weights: dict) -> float:

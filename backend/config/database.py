@@ -26,7 +26,6 @@ market_alerts_collection = db["market_alerts"]
 # New collections for Broker Demand Analysis module
 supply_history_collection = db["supply_history"]
 shipment_log_collection = db["shipment_log"]
-deal_ratings_collection = db["deal_ratings"]
 
 # Collection for Disease Scans & Weather Advisory correlation
 disease_scans_collection = db["disease_scans"]

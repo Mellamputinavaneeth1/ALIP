@@ -20,7 +20,7 @@ Every module has code, and much of it is good. The main problems are missing lin
 | 4 | Weather advisory | Done | Live weather and Gemini have not been tried with real keys |
 | 5 | Market operations | Done | Not tried with a real MongoDB database. Some limits still need agreement |
 | 6 | Notifications | Done | Not tried with a real MongoDB database or live weather |
-| 7 | Demand analysis | Partly done | 45% of the ranking score is the same for every destination |
+| 7 | Demand analysis | Done | Demand figures are estimates. Not tried with a real MongoDB database or live weather |
 
 ### Work order
 
@@ -42,7 +42,7 @@ A module is done only when its acceptance checks pass, its automated tests pass,
 |---|---|---|---|
 | D1 | Disease model. The document says MobileNetV2 with 10 classes. The code uses EfficientNet-B0 with 20 classes. | If someone still has `multicrop_model_v2.pt`, keep EfficientNet-B0 and correct the document. If not, train MobileNetV2 as the document says. | Module 3 |
 | D2 | Extra regional crop model (LightGBM), which the document does not mention | Keep it as a clearly labelled extra. Random Forest stays the main model. | Module 2 |
-| D3 | Demand data. No real demand figures exist in the project. | Use a documented estimate from population and per-person consumption, labelled as an estimate everywhere. | Module 7 |
+| D3 | Demand data. No real demand figures exist in the project. | **Decided on 30 December 2026:** use a documented estimate from population and per-person consumption, labelled as an estimate everywhere. | Module 7 |
 | D4 | `frontend/alip-vite` is only the unmodified Vite starter page | Remove it. `alip-frontend` is the real app. | Phase 0 |
 
 ### What the project owner needs to supply
@@ -348,7 +348,7 @@ A module is done only when its acceptance checks pass, its automated tests pass,
 - The screen asks for new notifications every 30 seconds and stops while the tab is hidden. This is polling, as the document describes, not live messaging.
 - Notifications are saved in `market_alerts`, the collection named in the document. Other modules send them through `backend/services/notification_service.py`.
 - A farmer needs a place in their profile to receive weather and supply alerts.
-- Shipment messages are tested only with sample shipments, because shipments need MongoDB.
+- Shipment messages are now sent and tested with real shipments (Module 7).
 
 ---
 
@@ -388,30 +388,30 @@ A module is done only when its acceptance checks pass, its automated tests pass,
 
 *7A: Data and prediction*
 
-- [ ] 7.1 Define the threshold clearly, for example "kg per region per day".
-- [ ] 7.2 Move training data to a CSV with a source for each row, and cover every crop offered on screen. Apply decision D3.
-- [ ] 7.3 Evaluate with similar rows kept together, and compare with a simple baseline. Report R², MAE and RMSE.
-- [ ] 7.4 Return "not supported" for unknown crops instead of guessing.
-- [ ] 7.5 Use the document's Z-score limits, and exclude today from the historical average. (Analyses no longer write history since Module 5.)
+- [x] 7.1 Define the threshold clearly, for example "kg per region per day".
+- [x] 7.2 Move training data to a CSV with a source for each row, and cover every crop offered on screen. Apply decision D3.
+- [x] 7.3 Evaluate with similar rows kept together, and compare with a simple baseline. Report R², MAE and RMSE.
+- [x] 7.4 Return "not supported" for unknown crops instead of guessing.
+- [x] 7.5 Use the document's Z-score limits, and exclude today from the historical average. (Analyses no longer write history since Module 5.)
 
 *7B: Ranking*
 
-- [ ] 7.6 Use real supply from listings for each destination, and show when data is missing.
-- [ ] 7.7 Link destinations to registered brokers there, then use their actual reliability and storage. If there are none, use the documented neutral score and label it.
-- [ ] 7.8 Add destination prices. Calculate profit as destination revenue minus source revenue and transport cost, with ROI based on it.
-- [ ] 7.9 Check rain, wind and temperature at the source, midpoint and destination. Use the shared cache and run checks together to stay within API limits.
-- [ ] 7.10 Enforce the three exclusions: saturation of 1.2 or more, critical weather for Tier 1 crops, and more than 500 km. Show the reason for each.
-- [ ] 7.11 Add the tenth seasonal crop (potato is suggested).
-- [ ] 7.12 Label distance as straight-line, and price paths as projections rather than forecasts.
+- [x] 7.6 Use real supply from listings for each destination, and show when data is missing.
+- [x] 7.7 Link destinations to registered brokers there, then use their actual reliability and storage. If there are none, use the documented neutral score and label it.
+- [x] 7.8 Add destination prices. Calculate profit as destination revenue minus source revenue and transport cost, with ROI based on it.
+- [x] 7.9 Check rain, wind and temperature at the source, midpoint and destination. Use the shared cache and run checks together to stay within API limits.
+- [x] 7.10 Enforce the three exclusions: saturation of 1.2 or more, critical weather for Tier 1 crops, and more than 500 km. Show the reason for each.
+- [x] 7.11 Add the tenth seasonal crop (potato is suggested).
+- [x] 7.12 Label distance as straight-line, and price paths as projections rather than forecasts.
 
 *7C: Shipments and ratings*
 
-- [ ] 7.13 Take the broker from the login token. Link each shipment to its listing and receiving broker.
-- [ ] 7.14 Allow only valid steps: pending → in transit → delivered, or cancelled before delivery. Record the time of each.
-- [ ] 7.15 Reduce the listing quantity when a shipment starts, and restore it if cancelled.
-- [ ] 7.16 Build a "My Shipments" page with status updates, and a rating form after delivery.
-- [ ] 7.17 Allow one rating per person per delivered shipment, and never of yourself.
-- [ ] 7.18 Measure response time from request to acceptance.
+- [x] 7.13 Take the broker from the login token. Link each shipment to its listing and receiving broker.
+- [x] 7.14 Allow only valid steps: pending → in transit → delivered, or cancelled before delivery. Record the time of each.
+- [x] 7.15 Reduce the listing quantity when a shipment starts, and restore it if cancelled.
+- [x] 7.16 Build a "My Shipments" page with status updates, and a rating form after delivery.
+- [x] 7.17 Allow one rating per person per delivered shipment, and never of yourself.
+- [x] 7.18 Measure response time from request to acceptance.
 
 **Acceptance checks**
 
@@ -419,6 +419,28 @@ A module is done only when its acceptance checks pass, its automated tests pass,
 - The document's tomato example (5,000 kg, oversupplied market) gives a sensible, explained result.
 - The seven weights add up to 100%, and each exclusion has a test.
 - One listing can go from creation to ranking, shipment, delivery and rating, entirely on screen.
+
+**Result**
+
+- **Demand data (D3):** `backend/data/demand_estimates.csv` has 510 rows, for 51 regions and 10 crops. Each is population × use per person, with the source of both. `backend/scripts/build_demand_data.py` makes the file. **These are estimates, not measured demand.** Maize, soybean, groundnut and cotton are marked "rough", and the populations of Nizamabad, Medak and Rangareddy are project estimates.
+- **Threshold (7.1):** kg per region per day. ALIP is assumed to handle 10% of a region's need (`ALIP_SHARE` in `demand_ml_service.py`). This is an agreed assumption, not a finding.
+- **Model:** gradient boosting, tested on regions it had not seen (5 groups):
+
+| Method | R² | MAE, kg/day | Median error |
+|---|---|---|---|
+| Gradient boosting, all inputs | 0.887 | 31,434 | 4.6% |
+| Gradient boosting, only the inputs of the document | 0.405 | - | 51% |
+| Same value for every region | 0.004 | - | 85% |
+
+  The rows come from a formula, so a high R² only shows that the model learned that formula. Linear regression on logarithms scores 1.0 for the same reason. **The report must not present this as real-world accuracy.**
+- **Ranking:** every factor uses the destination's own listings, shipments, prices, brokers and weather. Missing data gets the neutral score and says so. Weather is checked for the ten best places only, to save requests.
+- **Order and profit are different things.** The seven weights are those of the document, so a nearby market can rank high and still lose money after transport. The screen marks it "Not profitable", and the suggested plan uses only profitable places.
+- **Shipments:** pending → in transit → delivered, or cancelled. A receiving broker accepts first and confirms the arrival. The quantity is taken from the listing and returned after a cancellation. A shipment that has not left after 7 days is cancelled.
+- **Ratings:** one per person and delivered shipment, always about the other broker. Response time runs from request to acceptance.
+- **Project choices that need agreement:** truck capacities (3, 10 and 25 tonnes), the rain, wind and heat limits for trucks (`weather_limits.py`), three listings before their average price is used, and ₹500 per 100 kg as the worst transport cost.
+- **Differences from the document, for the report:** 510 rows instead of 56; season and month are not model inputs, because no source gives demand by month; population and use per person are added; ratings are stored inside their shipment, so there is no `deal_ratings` collection.
+- Shipments saved before this module belong to no real broker, so they are ignored. They are not deleted.
+- Not checked: a real MongoDB database and live weather.
 
 ---
 

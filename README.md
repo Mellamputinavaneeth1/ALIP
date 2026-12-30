@@ -30,7 +30,7 @@ Copy-Item .env.example .env
 
 Open `backend/.env` and fill in the values. The file explains each one. Never commit it or share it.
 
-**No database yet?** Set `STORAGE_MODE=local`. Users, listings, daily supply and notifications are then saved in files on your computer. Shipments and ratings need MongoDB.
+**No database yet?** Set `STORAGE_MODE=local`. Everything except disease scans is then saved in files on your computer.
 
 ## 2. Start the backend
 
@@ -86,12 +86,23 @@ venv\Scripts\python.exe scripts\train_crop_model.py
 
 This saves the model and its test results (`data/crop_model_info.json`).
 
+## Retrain the demand model
+
+```powershell
+cd backend
+venv\Scripts\python.exe scripts\build_demand_data.py
+venv\Scripts\python.exe scripts\train_demand_model.py
+```
+
+The first command writes `data/demand_estimates.csv`. The second saves the model and its test results (`data/demand_model_info.json`).
+
 ## Known limits
 
 - **Disease detection does not work yet.** The trained model, `ml_models/multicrop_model_v2.pt`, is not in the repository. Ignore any result until it is added.
 - **Crop recommendations by location are rough.** Soil and rainfall values are estimates without a recorded source. A high model probability does not make a result reliable.
 - The District History tab covers 8 states and uses crop records up to 2014.
 - Login tokens last 30 minutes by default. There is no password reset yet.
+- **Demand is estimated** from population and use per person, not measured. ALIP is assumed to handle 10% of it.
 - Prices, demand levels and region details are estimates, not live market data. The state prices on the listing form are from 29 December 2026.
 
 ## Where shared data lives

@@ -144,6 +144,7 @@ def _public(listing: dict) -> dict:
         "status": "expired" if _is_expired(listing) else listing["status"],
         "created_at": listing["created_at"].isoformat(),
         "expires_at": ends.isoformat() if ends else None,
+        "shipped_kg": listing.get("shipped_kg") or 0,
         **{key: listing.get(key) for key in (
             "quantity_kg", "price_per_kg", "entered_quantity", "entered_unit",
             "kg_per_container", "variety", "quality", "moisture_percent",
@@ -181,6 +182,23 @@ def for_broker(listing: dict, broker_id: str) -> dict:
         "contact": listing.get("contact") if accepted else None,
         "agreed_price_per_kg": listing.get("agreed_price_per_kg") if accepted else None,
     }
+
+
+# ── What a broker has bought and can send (Module 7) ─────────────────────────
+
+def accepted_by(listing: dict, broker_id: str) -> bool:
+    """Whether the farmer has sold or reserved this listing for the broker."""
+    interest = _interest_of(listing, broker_id)
+    return listing["status"] in ("reserved", "sold") and bool(interest) and interest["status"] == "accepted"
+
+
+def remaining_kg(listing: dict) -> float:
+    return round(listing["quantity_kg"] - (listing.get("shipped_kg") or 0), 2)
+
+
+def _check_not_shipped(listing: dict) -> None:
+    if listing.get("shipped_kg"):
+        raise ListingError("Part of this crop is already in a shipment, so the deal can no longer be cancelled.", 409)
 
 
 # ── Farmers ───────────────────────────────────────────────────────────────────
@@ -243,6 +261,7 @@ async def change_status(listing_id: str, action: ListingAction, farmer: dict) ->
     if listing["status"] == "reserved":
         partner = next(i["broker_id"] for i in listing["interests"] if i["status"] == "accepted")
     if action == ListingAction.release:
+        _check_not_shipped(listing)
         _cancel_deal(listing)
     if new_status == "available":
         if listing["crop_name"] not in market_info.PRICE_LIMITS or not resolve_region(listing["location"]):
@@ -357,6 +376,7 @@ async def withdraw_interest(listing_id: str, broker: dict) -> dict:
         raise ListingError(NOT_FOUND, 404)
     had_deal = interest["status"] == "accepted" and listing["status"] == "reserved"
     if had_deal:
+        _check_not_shipped(listing)
         _cancel_deal(listing)
         listing["status"] = "available"
     elif interest["status"] != "pending":

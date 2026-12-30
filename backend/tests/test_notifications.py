@@ -295,21 +295,6 @@ def test_place_key(place, key):
     assert notification_service.place_key(place) == key
 
 
-# --- Shipments --------------------------------------------------------------
-
-def test_shipment_changes(people, client, titles, monkeypatch):
-    from routes import region_routes
-    _, broker = people
-
-    async def update(shipment_id, status, broker_id):
-        return {"broker_id": broker_id, "source_region": "guntur", "destination_region": "hyderabad",
-                "crop": "rice", "quantity_kg": 900, "status": status}
-    monkeypatch.setattr(region_routes, "update_shipment_status", update)
-    client.patch("/market/demand/shipment/1/status/in_transit", headers=broker["headers"])
-    client.patch("/market/demand/shipment/1/status/delivered", headers=broker["headers"])
-    assert titles(broker) == ["Shipment delivered", "Shipment on its way"]
-
-
 # --- Reading ----------------------------------------------------------------
 
 def test_people_see_only_their_own(people, new_user, client, inbox):

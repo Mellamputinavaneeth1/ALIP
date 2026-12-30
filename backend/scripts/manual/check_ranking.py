@@ -1,44 +1,22 @@
-"""Test both undersupply and oversupply scenarios."""
-import os
+"""Prints the ranking for three cases, with the data of your own backend/.env."""
+import asyncio
 import sys
 from pathlib import Path
 
-BACKEND_DIR = Path(__file__).resolve().parents[2]
-FIELD_IMAGES = BACKEND_DIR.parent / "ml_models" / "real_field_images"
-sys.path.insert(0, str(BACKEND_DIR))
-os.chdir(BACKEND_DIR)
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-import asyncio, sys
-sys.path.insert(0, ".")
-from services.market_ranking_service import rank_destinations
+from services.market_ranking_service import rank_destinations  # noqa: E402
 
-async def test():
-    print("=== TEST 1: Undersupply (70kg rice in Karimnagar) ===")
-    r1 = await rank_destinations("Karimnagar", "rice", 70, top_n=3)
-    print(f"Success: {r1['success']}")
-    print(f"Oversupply ratio: {r1['current_state']['oversupply_ratio']}")
-    print(f"Urgency: {r1['urgency']['score']}/10 — {r1['urgency']['label']}")
-    print(f"Message: {r1.get('message', 'N/A')}")
-    print(f"Destinations: {len(r1.get('destinations', []))}")
-    print()
+CASES = (("Karimnagar", "rice", 70), ("Hyderabad", "wheat", 60_000), ("Guntur", "tomato", 5000))
 
-    print("=== TEST 2: Oversupply (3333kg wheat in Hyderabad) ===")
-    r2 = await rank_destinations("Hyderabad", "wheat", 3333, truck_type="large", top_n=3)
-    print(f"Success: {r2['success']}")
-    print(f"Oversupply ratio: {r2['current_state']['oversupply_ratio']}")
-    print(f"Urgency: {r2['urgency']['score']}/10 — {r2['urgency']['label']}")
-    print(f"Destinations: {len(r2.get('destinations', []))}")
-    for d in r2.get("destinations", [])[:3]:
-        print(f"  - {d['region']} score={d['composite_score']} dist={d['distance_km']:.0f}km")
-    print()
 
-    print("=== TEST 3: Perishable oversupply (5000kg tomato) ===")
-    r3 = await rank_destinations("Hyderabad", "tomato", 5000, top_n=3)
-    print(f"Success: {r3['success']}")
-    print(f"Oversupply ratio: {r3['current_state']['oversupply_ratio']}")
-    print(f"Urgency: {r3['urgency']['score']}/10 — {r3['urgency']['label']}")
-    print(f"Destinations: {len(r3.get('destinations', []))}")
-    print(f"Price day0: {r3['price_trajectory']['day_prices'][0]}")
-    print(f"Price day6: {r3['price_trajectory']['day_prices'][6]}")
+async def main():
+    for region, crop, quantity in CASES:
+        result = await rank_destinations(region, crop, quantity, broker_id="")
+        print(f"\n=== {quantity} kg of {crop} in {region} ===\n{result['message']}")
+        for place in result["destinations"]:
+            print(f"  {place['score']:3} {place['region']:15} {place['distance_km']:4.0f} km  "
+                  f"profit {place['money']['profit']:>8,} rupees")
 
-asyncio.run(test())
+
+asyncio.run(main())

@@ -52,6 +52,14 @@ async def farmer_locations() -> list[str]:
     return [place for place in found if place]
 
 
+async def brokers() -> list[dict]:
+    """Brokers with a place in their profile, without their password."""
+    if settings.uses_local_storage:
+        return await local_auth_store.brokers()
+    return [user async for user in users_collection.find(
+        {"role": "broker", "location": {"$nin": [None, ""]}}, {"password": 0})]
+
+
 async def insert(user: dict) -> str:
     if await find_by_email(user["email"]):
         raise EmailAlreadyUsed

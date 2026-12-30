@@ -1,282 +1,287 @@
 """
-Shipment Log Service
-====================
+Rules for shipments between regions: transport cost, allowed steps and ratings.
 
-Manages the `shipment_log` MongoDB collection that tracks crop redistribution
-shipments between brokers across different regions.
+    pending -> in transit -> delivered
+       \\____________\\____ cancelled
 
-Each shipment records source/destination regions, crop type, quantity, pricing,
-transport cost, and lifecycle status (pending → in_transit → delivered / cancelled).
+A shipment takes stock from a listing that a farmer sold to the sender. With a
+receiving broker, that broker accepts first and confirms the arrival. Without
+one, the sender confirms it.
 """
 
-from config.database import db
-from bson import ObjectId
-from datetime import datetime, timedelta
-from typing import Optional
+import datetime
+import math
 
-from data.crops import DEFAULT_TRUCK_TYPE, TRANSPORT_RATES
+from config.clock import utc_now
+from data.crops import TRANSPORT_RATES
+from data.market_info import crop_label
+from data.regions import resolve_region
+from models.shipment import RatingInput, ShipmentAction, ShipmentInput
+from services import listing_store, notification_service, reliability_service, shipment_store, user_store
+from services.listing_service import ListingError, accepted_by, find_region, remaining_kg
+from services.region_service import get_distance_between
 
-# ---------------------------------------------------------------------------
-# Collection
-# ---------------------------------------------------------------------------
-shipment_log_collection = db["shipment_log"]
-
-VALID_STATUSES: set = {"pending", "in_transit", "delivered", "cancelled"}
+MAX_DISTANCE_KM = 500          # from the document
+EXPIRY_DAYS = 7                # a shipment that never leaves is cancelled
+NOT_FOUND = "This shipment was not found."
+CHANGED = "This shipment has just been changed. Please reload and try again."
 
 
-# ---------------------------------------------------------------------------
-# 1. Transport cost calculator (sync – pure math)
-# ---------------------------------------------------------------------------
-def calculate_transport_cost(
-    distance_km: float,
-    quantity_kg: float,
-    truck_type: str = DEFAULT_TRUCK_TYPE,
-) -> dict:
-    """Calculate the transport cost for a shipment.
+class ShipmentError(ListingError):
+    """A clear message for the user, with the HTTP status that fits it."""
 
-    Args:
-        distance_km: Distance between source and destination in kilometres.
-        quantity_kg: Total cargo weight in kilograms.
-        truck_type: One of ``"small"``, ``"medium"``, or ``"large"``.
 
-    Returns:
-        dict with cost breakdown including total cost and cost per 100 kg.
+# ── Cost ──────────────────────────────────────────────────────────────────────
 
-    Raises:
-        ValueError: If *truck_type* is not recognised or *quantity_kg* <= 0.
-    """
-    if truck_type not in TRANSPORT_RATES:
-        raise ValueError(
-            f"Invalid truck_type '{truck_type}'. "
-            f"Choose from: {list(TRANSPORT_RATES.keys())}"
-        )
-    if quantity_kg <= 0:
-        raise ValueError("quantity_kg must be greater than 0")
-
-    rate_info = TRANSPORT_RATES[truck_type]
-    rate_per_km: float = rate_info["rate_per_km"]
-    total_cost: float = round(rate_per_km * distance_km, 2)
-    cost_per_100kg: float = round((total_cost / quantity_kg) * 100, 2)
-
+def calculate_transport_cost(distance_km: float, quantity_kg: float, truck_type: str) -> dict:
+    """Distance x rate, for as many trucks as the quantity needs."""
+    truck = TRANSPORT_RATES[truck_type]
+    trucks = max(1, math.ceil(quantity_kg / truck["capacity_kg"]))
+    total = distance_km * truck["rate_per_km"] * trucks
     return {
-        "distance_km": distance_km,
-        "truck_type": truck_type,
-        "truck_label": rate_info["label"],
-        "rate_per_km": rate_per_km,
-        "total_cost": total_cost,
-        "cost_per_100kg": cost_per_100kg,
-        "quantity_kg": quantity_kg,
+        "truck_type": truck_type, "truck_label": truck["label"], "rate_per_km": truck["rate_per_km"],
+        "trucks": trucks, "total_cost": round(total, 2),
+        "cost_per_100kg": round(total / quantity_kg * 100, 2),
     }
 
 
-# ---------------------------------------------------------------------------
-# 2. Create a new shipment
-# ---------------------------------------------------------------------------
-async def create_shipment(
-    broker_id: str,
-    source_region: str,
-    destination_region: str,
-    crop: str,
-    quantity_kg: float,
-    agreed_price: float,
-    transport_cost: float,
-    expected_delivery_days: int = 2,
-    notes: str = "",
-) -> dict:
-    """Insert a new shipment record into the ``shipment_log`` collection.
+# ── What each person sees ─────────────────────────────────────────────────────
 
-    The shipment is created with ``status="pending"`` and timestamps for
-    ``initiated_at`` (now) and ``expected_delivery`` (now + *expected_delivery_days*).
-
-    Args:
-        broker_id: ObjectId (as string) of the initiating broker.
-        source_region: Origin region name (stored lowercase).
-        destination_region: Target region name (stored lowercase).
-        crop: Crop name (stored lowercase).
-        quantity_kg: Weight of the shipment in kilograms.
-        agreed_price: Agreed price per kilogram.
-        transport_cost: Total transport cost for the shipment.
-        expected_delivery_days: Estimated days until delivery (default 2).
-        notes: Optional free-text notes.
-
-    Returns:
-        The created document as a dict with ``_id`` converted to string.
-    """
-    now = datetime.utcnow()
-
-    shipment_doc: dict = {
-        "broker_id": broker_id,
-        "source_region": source_region.strip().lower(),
-        "destination_region": destination_region.strip().lower(),
-        "crop": crop.strip().lower(),
-        "quantity_kg": float(quantity_kg),
-        "status": "pending",
-        "initiated_at": now,
-        "expected_delivery": now + timedelta(days=expected_delivery_days),
-        "actual_delivery": None,
-        "agreed_price": float(agreed_price),
-        "transport_cost": float(transport_cost),
-        "notes": notes.strip(),
-    }
-
-    result = await shipment_log_collection.insert_one(shipment_doc)
-    shipment_doc["_id"] = str(result.inserted_id)
-    return shipment_doc
+def _allowed(shipment: dict, broker_id: str) -> list[str]:
+    status, accepted = shipment["status"], shipment["accepted_at"]
+    sends, receives = broker_id == shipment["sender_id"], broker_id == shipment["receiver_id"]
+    actions = []
+    if status == "pending":
+        if receives and not accepted:
+            actions.append("accept")
+        if sends and (accepted or not shipment["receiver_id"]):
+            actions.append("send")
+        actions.append("cancel")
+    elif status == "in_transit":
+        if receives or not shipment["receiver_id"]:
+            actions.append("deliver")
+        if sends:
+            actions.append("cancel")
+    return actions
 
 
-# ---------------------------------------------------------------------------
-# 3. Update shipment status
-# ---------------------------------------------------------------------------
-async def update_shipment_status(
-    shipment_id: str, new_status: str, broker_id: str
-) -> dict | None:
-    """Transition a shipment to a new lifecycle status.
-
-    When *new_status* is ``"delivered"``, ``actual_delivery`` is automatically
-    set to the current UTC time.
-
-    Args:
-        shipment_id: The ``_id`` of the shipment document (as string).
-        new_status: Target status – one of
-            ``"pending"``, ``"in_transit"``, ``"delivered"``, ``"cancelled"``.
-        broker_id: The broker who started the shipment.
-
-    Returns:
-        The updated document as a dict with ``_id`` as string, or None if this
-        broker has no such shipment.
-
-    Raises:
-        ValueError: If *new_status* is not a recognised status value.
-    """
-    if new_status not in VALID_STATUSES:
-        raise ValueError(
-            f"Invalid status '{new_status}'. "
-            f"Must be one of: {VALID_STATUSES}"
-        )
-
-    if not ObjectId.is_valid(shipment_id):
-        return None
-
-    update_fields: dict = {"status": new_status}
-    if new_status == "delivered":
-        update_fields["actual_delivery"] = datetime.utcnow()
-
-    updated = await shipment_log_collection.find_one_and_update(
-        {"_id": ObjectId(shipment_id), "broker_id": broker_id},
-        {"$set": update_fields},
-        return_document=True,
-    )
-
-    if not updated:
-        return None
-
-    updated["_id"] = str(updated["_id"])
-    return updated
+def _rating_by(shipment: dict, broker_id: str) -> dict | None:
+    return next((rating for rating in shipment["ratings"] if rating["rater_id"] == broker_id), None)
 
 
-# ---------------------------------------------------------------------------
-# 4. Get shipments for a broker
-# ---------------------------------------------------------------------------
-async def get_broker_shipments(
-    broker_id: str,
-    status: Optional[str] = None,
-    limit: int = 20,
-) -> list:
-    """Retrieve shipments initiated by a specific broker.
-
-    Args:
-        broker_id: The broker's ObjectId as a string.
-        status: Optional filter – return only shipments with this status.
-        limit: Maximum number of documents to return (default 20).
-
-    Returns:
-        A list of shipment dicts sorted by ``initiated_at`` descending,
-        with ``_id`` converted to string.
-    """
-    query: dict = {"broker_id": broker_id}
-    if status:
-        query["status"] = status
-
-    cursor = shipment_log_collection.find(query).sort(
-        "initiated_at", -1
-    ).limit(limit)
-
-    shipments: list = []
-    async for doc in cursor:
-        doc["_id"] = str(doc["_id"])
-        shipments.append(doc)
-
-    return shipments
-
-
-# ---------------------------------------------------------------------------
-# 5. Get incoming shipments to a destination
-# ---------------------------------------------------------------------------
-async def get_incoming_to_destination(
-    destination_region: str,
-    crop: str,
-    hours: int = 24,
-) -> dict:
-    """Summarise pending/in-transit shipments heading to a destination region.
-
-    Args:
-        destination_region: Target region name (case-insensitive).
-        crop: Crop name to filter on (case-insensitive).
-        hours: Look-back window in hours (default 24).
-
-    Returns:
-        A summary dict containing total pending incoming weight, shipment
-        count, and individual shipment summaries.
-    """
-    cutoff = datetime.utcnow() - timedelta(hours=hours)
-
-    query: dict = {
-        "destination_region": destination_region.strip().lower(),
-        "crop": crop.strip().lower(),
-        "status": {"$in": ["pending", "in_transit"]},
-        "initiated_at": {"$gt": cutoff},
-    }
-
-    shipments: list = []
-    total_kg: float = 0.0
-
-    async for doc in shipment_log_collection.find(query):
-        doc["_id"] = str(doc["_id"])
-        total_kg += doc.get("quantity_kg", 0.0)
-        shipments.append(doc)
-
+def view(shipment: dict, broker_id: str) -> dict:
+    """Phone numbers appear only after the receiving broker has accepted."""
+    sends = broker_id == shipment["sender_id"]
+    other = "receiver" if sends else "sender"
+    mine = _rating_by(shipment, broker_id)
+    partner = None
+    if shipment["receiver_id"]:
+        partner = {"name": shipment[f"{other}_name"],
+                   "phone": shipment[f"{other}_phone"] if shipment["accepted_at"] else None}
+    who = shipment["cancelled_by"]
     return {
-        "destination": destination_region.strip().lower(),
-        "crop": crop.strip().lower(),
-        "pending_incoming_kg": round(total_kg, 2),
-        "shipment_count": len(shipments),
-        "shipments": shipments,
+        "id": shipment["_id"], "role": "sender" if sends else "receiver", "partner": partner,
+        "crop_label": crop_label(shipment["crop"]),
+        "source_region": resolve_region(shipment["source_region"]),
+        "destination_region": resolve_region(shipment["destination_region"]),
+        **{key: shipment[key] for key in (
+            "crop", "status", "quantity_kg", "price_per_kg", "distance_km", "truck_type", "trucks",
+            "transport_cost", "notes", "expired")},
+        **{key: shipment[key].isoformat() if shipment[key] else None for key in (
+            "created_at", "accepted_at", "sent_at", "delivered_at", "cancelled_at")},
+        "cancelled_by_me": who == broker_id if who else None,
+        "actions": _allowed(shipment, broker_id),
+        "can_rate": bool(shipment["status"] == "delivered" and shipment["receiver_id"] and not mine),
+        "my_rating": {"stars": mine["stars"], "comment": mine["comment"]} if mine else None,
     }
 
 
-# ---------------------------------------------------------------------------
-# 6. Expire stale shipments
-# ---------------------------------------------------------------------------
-async def expire_stale_shipments(days: int = 7) -> int:
-    """Cancel shipments that have been pending for longer than *days*.
+async def mine(broker: dict) -> dict:
+    broker_id = str(broker["_id"])
+    shipments = await shipment_store.of_brokers([broker_id])
+    return {"shipments": [view(item, broker_id) for item in shipments],
+            "reliability": reliability_service.score_of(broker_id, shipments)}
 
-    Finds all documents where ``status == "pending"`` and ``initiated_at``
-    is older than ``now - days``, then sets their status to ``"cancelled"``.
 
-    Args:
-        days: Age threshold in days (default 7).
-
-    Returns:
-        The number of shipments that were cancelled.
-    """
-    cutoff = datetime.utcnow() - timedelta(days=days)
-
-    result = await shipment_log_collection.update_many(
+async def stock(broker: dict) -> list[dict]:
+    """What farmers sold to this broker and has not been sent yet."""
+    broker_id = str(broker["_id"])
+    listings = await listing_store.with_interest_from(broker_id)
+    return [
         {
-            "status": "pending",
-            "initiated_at": {"$lt": cutoff},
-        },
-        {"$set": {"status": "cancelled"}},
-    )
+            "listing_id": item["_id"], "crop": item["crop_name"], "crop_label": crop_label(item["crop_name"]),
+            "region": resolve_region(item["location"]), "remaining_kg": remaining_kg(item),
+            "price_per_kg": item["agreed_price_per_kg"], "farmer_name": item["farmer_name"],
+        }
+        for item in listings
+        if accepted_by(item, broker_id) and remaining_kg(item) > 0 and resolve_region(item["location"])
+    ]
 
-    return result.modified_count
+
+# ── Steps ─────────────────────────────────────────────────────────────────────
+
+async def _receiver(receiver_id: str, sender_id: str, region: str) -> dict:
+    if receiver_id == sender_id:
+        raise ShipmentError("You cannot be the receiving broker of your own shipment.")
+    receiver = await user_store.find_by_id(receiver_id)
+    if not receiver or receiver["role"] != "broker" or resolve_region(receiver.get("location")) != region:
+        raise ShipmentError(f"This broker is not registered in {region}.")
+    return receiver
+
+
+async def create(data: ShipmentInput, broker: dict) -> dict:
+    broker_id = str(broker["_id"])
+    listing = await listing_store.get(data.listing_id)
+    if not listing or not accepted_by(listing, broker_id):
+        raise ShipmentError("You can only send a crop that a farmer has sold to you.", 404)
+    left = remaining_kg(listing)
+    if data.quantity_kg > left:
+        raise ShipmentError(f"Only {left:,.0f} kg of this listing is left to send.")
+    source, destination = find_region(listing["location"]), find_region(data.destination_region)
+    if source == destination:
+        raise ShipmentError("The crop is already in this region.")
+    distance = get_distance_between(source, destination)
+    if distance > MAX_DISTANCE_KM:
+        raise ShipmentError(f"{destination} is {distance:,.0f} km away. The limit is {MAX_DISTANCE_KM} km.")
+    receiver = await _receiver(data.receiver_id, broker_id, destination) if data.receiver_id else {}
+    transport = calculate_transport_cost(distance, data.quantity_kg, data.truck_type)
+
+    # First the stock, so the same crop can never be sent twice
+    await _change_stock(listing, data.quantity_kg)
+    shipment = {
+        "sender_id": broker_id, "sender_name": broker["full_name"], "sender_phone": broker.get("phone"),
+        "receiver_id": str(receiver["_id"]) if receiver else None,
+        "receiver_name": receiver.get("full_name"), "receiver_phone": receiver.get("phone"),
+        "listing_id": listing["_id"], "crop": listing["crop_name"],
+        "source_region": source.lower(), "destination_region": destination.lower(),
+        "quantity_kg": data.quantity_kg, "price_per_kg": data.price_per_kg, "notes": data.notes,
+        "distance_km": distance, "truck_type": data.truck_type, "trucks": transport["trucks"],
+        "transport_cost": transport["total_cost"],
+        "status": "pending", "ratings": [], "cancelled_by": None, "expired": False,
+        "created_at": utc_now(), "accepted_at": None, "sent_at": None, "delivered_at": None, "cancelled_at": None,
+    }
+    try:
+        shipment["_id"] = await shipment_store.insert(shipment)
+    except Exception:
+        await _return_stock(shipment)
+        raise
+    if receiver:
+        await _tell(shipment["receiver_id"], "A broker wants to send you a crop",
+                    f"{broker['full_name']} offers {_name(shipment)}. Please accept or refuse.")
+    return view(shipment, broker_id)
+
+
+async def act(shipment_id: str, action: ShipmentAction, broker: dict) -> dict:
+    broker_id = str(broker["_id"])
+    shipment = await _of(shipment_id, broker_id)
+    if action.value not in _allowed(shipment, broker_id):
+        raise ShipmentError(_why_not(shipment, action), 409)
+    answered = bool(shipment["accepted_at"])
+    if action == ShipmentAction.accept:
+        shipment["accepted_at"] = utc_now()
+        title, message = "Shipment accepted", "agreed to receive"
+    elif action == ShipmentAction.send:
+        shipment.update(status="in_transit", sent_at=utc_now())
+        title, message = "Shipment on its way", "has sent"
+    elif action == ShipmentAction.deliver:
+        shipment.update(status="delivered", delivered_at=utc_now())
+        title, message = "Shipment delivered", "confirmed the arrival of"
+    else:
+        shipment.update(status="cancelled", cancelled_at=utc_now(), cancelled_by=broker_id)
+        refused = broker_id == shipment["receiver_id"] and not answered
+        title, message = ("Shipment refused", "does not want") if refused else ("Shipment cancelled", "cancelled")
+    await _save(shipment)
+    if action == ShipmentAction.cancel:
+        await _return_stock(shipment)
+    other = shipment["receiver_id"] if broker_id == shipment["sender_id"] else shipment["sender_id"]
+    if other:
+        await _tell(other, title, f"{broker['full_name']} {message} {_name(shipment)}.",
+                    "warning" if action == ShipmentAction.cancel else "info")
+    return view(shipment, broker_id)
+
+
+async def rate(shipment_id: str, data: RatingInput, broker: dict) -> dict:
+    """One rating per person and shipment. It is always about the other broker."""
+    broker_id = str(broker["_id"])
+    shipment = await _of(shipment_id, broker_id)
+    if not shipment["receiver_id"]:
+        raise ShipmentError("This shipment has no other broker to rate.", 409)
+    if shipment["status"] != "delivered":
+        raise ShipmentError("You can rate the other broker after the delivery.", 409)
+    if _rating_by(shipment, broker_id):
+        raise ShipmentError("You have already rated this shipment.", 409)
+    shipment["ratings"].append(
+        {"rater_id": broker_id, "stars": data.stars, "comment": data.comment, "rated_at": utc_now()})
+    await _save(shipment)
+    other = shipment["receiver_id"] if broker_id == shipment["sender_id"] else shipment["sender_id"]
+    await _tell(other, "You received a rating", f"{broker['full_name']} gave you {data.stars} of 5 stars for {_name(shipment)}.")
+    return view(shipment, broker_id)
+
+
+async def cancel_unsent() -> None:
+    """Cancels shipments that never left, so the crop becomes free again. Runs every hour."""
+    for shipment in await shipment_store.pending_before(utc_now() - datetime.timedelta(days=EXPIRY_DAYS)):
+        unanswered = shipment["receiver_id"] and not shipment["accepted_at"]
+        shipment.update(status="cancelled", cancelled_at=utc_now(), expired=True,
+                        cancelled_by=shipment["receiver_id"] if unanswered else shipment["sender_id"])
+        if not await shipment_store.save(shipment):
+            continue  # someone has just changed it
+        await _return_stock(shipment)
+        for person in filter(None, (shipment["sender_id"], shipment["receiver_id"])):
+            await _tell(person, "Shipment cancelled",
+                        f"{_name(shipment)} did not leave within {EXPIRY_DAYS} days.", "warning")
+
+
+# ── Shared steps ──────────────────────────────────────────────────────────────
+
+def _why_not(shipment: dict, action: ShipmentAction) -> str:
+    if action == ShipmentAction.send and shipment["status"] == "pending":
+        return "The receiving broker has to accept first."
+    if action == ShipmentAction.deliver and shipment["status"] == "in_transit":
+        return "The receiving broker confirms the arrival."
+    status = shipment["status"].replace("_", " ")
+    return f"This cannot be done now. The shipment is {status}."
+
+
+def _name(shipment: dict) -> str:
+    """For example "900 kg of Onion from Pune to Mumbai"."""
+    return (f"{shipment['quantity_kg']:,.0f} kg of {crop_label(shipment['crop'])} from "
+            f"{resolve_region(shipment['source_region'])} to {resolve_region(shipment['destination_region'])}")
+
+
+async def _tell(user_id: str, title: str, message: str, severity: str = "info") -> None:
+    await notification_service.send(notification_service.one_user(user_id), "shipment", title, message,
+                                    "/shipments", severity)
+
+
+async def _of(shipment_id: str, broker_id: str) -> dict:
+    """Only for the two brokers. Someone else's shipment looks the same as a missing one."""
+    shipment = await shipment_store.get(shipment_id)
+    if not shipment or broker_id not in (shipment["sender_id"], shipment["receiver_id"]):
+        raise ShipmentError(NOT_FOUND, 404)
+    return shipment
+
+
+async def _save(shipment: dict) -> None:
+    if not await shipment_store.save(shipment):
+        raise ShipmentError(CHANGED, 409)
+
+
+async def _change_stock(listing: dict, kilograms: float) -> None:
+    listing["shipped_kg"] = max(0, round((listing.get("shipped_kg") or 0) + kilograms, 2))
+    listing["updated_at"] = utc_now()
+    if not await listing_store.save(listing):
+        raise ShipmentError(CHANGED, 409)
+
+
+async def _return_stock(shipment: dict) -> None:
+    """Tries again if the farmer changes the listing at the same moment."""
+    for _ in range(5):
+        listing = await listing_store.get(shipment["listing_id"])
+        if not listing:
+            return
+        try:
+            return await _change_stock(listing, -shipment["quantity_kg"])
+        except ShipmentError:
+            continue
+    raise ShipmentError("The shipment is cancelled, but its quantity could not be returned to the listing.", 503)

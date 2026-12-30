@@ -1,0 +1,58 @@
+{
+  "what_this_measures": "How well each method copies the population estimate for regions left out of training. It is not accuracy against real demand.",
+  "rows": 510,
+  "regions": 51,
+  "crops": 10,
+  "method": "5-fold cross-validation, all rows of a region kept together",
+  "settings": {
+    "n_estimators": 100,
+    "max_depth": 4,
+    "learning_rate": 0.1,
+    "random_state": 42
+  },
+  "results": {
+    "gradient_boosting": {
+      "r2": 0.8868,
+      "r2_of_logs": 0.9818,
+      "mae_kg_per_day": 31434.3,
+      "rmse_kg_per_day": 134649.0,
+      "median_error_percent": 4.6
+    },
+    "gradient_boosting_documented_inputs": {
+      "r2": 0.4047,
+      "r2_of_logs": 0.7062,
+      "mae_kg_per_day": 122984.2,
+      "rmse_kg_per_day": 308765.3,
+      "median_error_percent": 51.0
+    },
+    "same_value_for_every_region": {
+      "r2": 0.0044,
+      "r2_of_logs": 0.1683,
+      "mae_kg_per_day": 137841.4,
+      "rmse_kg_per_day": 399297.1,
+      "median_error_percent": 84.9
+    },
+    "linear_regression_on_logs": {
+      "r2": 1.0,
+      "r2_of_logs": 1.0,
+      "mae_kg_per_day": 3.1,
+      "rmse_kg_per_day": 9.4,
+      "median_error_percent": 0.0
+    }
+  },
+  "known_regions": {
+    "r2": 0.9997,
+    "r2_of_logs": 0.9998,
+    "mae_kg_per_day": 2492.7,
+    "rmse_kg_per_day": 7097.8,
+    "median_error_percent": 1.4
+  },
+  "feature_importance": {
+    "crop": 0.0064,
+    "region_type": 0.0768,
+    "population_density": 0.0072,
+    "market_size": 0.0,
+    "population": 0.6325,
+    "kg_per_person_month": 0.2772
+  }
+}
