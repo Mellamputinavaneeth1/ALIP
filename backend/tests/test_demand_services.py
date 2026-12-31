@@ -16,6 +16,7 @@ from services import (
     user_store,
 )
 from services.demand_ml_service import ALIP_SHARE, MODEL_PATH, NotSupported, daily_need
+from services.net_return_service import Costs, account, cheapest_truck, costs_for, net_at_home, net_if_sent
 from services.price_trajectory_service import compute_price_trajectory
 from services.seasonal_context_service import PATTERNS, get_seasonal_context
 from services.shipment_service import calculate_transport_cost
@@ -281,42 +282,43 @@ def place(result, region):
     return next(item for item in result["destinations"] if item["region"] == region)
 
 
-def factor(result, region, name):
-    return next(item for item in place(result, region)["factors"] if item["name"] == name)
-
-
-def test_weights_add_up_to_100_percent():
-    assert sum(ranking.WEIGHTS.values()) == pytest.approx(1) and len(ranking.WEIGHTS) == 7
-    assert ranking.total_score(dict.fromkeys(ranking.WEIGHTS, 100)) == 100
-
-
-def test_the_example_of_the_document(brokers):
+def test_the_order_is_the_money_left_after_all_costs(brokers):
     result = rank()
     assert result["source"]["oversupplied"] and result["urgency"]["score"] >= 7
-    assert result["excess_kg"] == pytest.approx(5000 - result["source"]["threshold_kg"])
-    assert "Best profitable choice" in result["message"]
-    scores = [item["score"] for item in result["destinations"]]
-    assert scores == sorted(scores, reverse=True) and len(set(scores)) > 1
+    left = [item["money"]["money_left"] for item in result["destinations"]]
+    assert left == sorted(left, reverse=True) and len(set(left)) > 1
     for item in result["destinations"]:
-        assert len(item["factors"]) == 7 and all(part["reason"] for part in item["factors"])
-        assert item["score"] == pytest.approx(sum(part["score"] * part["weight"] for part in item["factors"]), abs=0.51)
-        assert item["quantity_kg"] <= result["excess_kg"] + 0.01
+        parts = item["money"]
+        assert parts["money_left"] == pytest.approx(
+            parts["sale"] - parts["lost_weight"] - parts["commission"] - parts["truck"] - parts["handling"], abs=3)
+        assert parts["gain"] == parts["money_left"] - result["home"]["money_left"]
+        assert set(item["facts"]) == {"market", "reliability", "storage", "weather"} and all(item["facts"].values())
+
+
+def test_the_whole_load_goes_to_the_best_place_or_stays(brokers):
+    add_listings("Hyderabad", "tomato", 100, 90, count=3)
+    result = rank(quantity=60_000, truck_type="large")
+    assert result["suggestion"] == "Hyderabad" and "send 60,000 kg to Hyderabad" in result["message"]
+    listing_store.STORE_PATH.unlink()
+    add_listings("Guntur", "tomato", 100, 500, count=3)   # nobody pays more than home
+    result = rank()
+    assert result["suggestion"] is None and "sell at home" in result["message"]
+    assert all(item["money"]["gain"] <= 0 for item in result["destinations"])
 
 
 def test_big_city_is_not_oversupplied(brokers):
     result = rank("Hyderabad")
-    assert not result["source"]["oversupplied"] and result["excess_kg"] == 0
+    assert not result["source"]["oversupplied"]
     assert "do not have to move it" in result["message"] and result["urgency"]["label"] == "WATCH"
 
 
-def test_price_at_the_destination_changes_its_score(brokers):
-    before = rank()
-    add_listings("Hyderabad", "tomato", 100, 25, count=3)
-    after = rank()
-    assert factor(after, "Hyderabad", "price_advantage")["score"] > factor(before, "Hyderabad", "price_advantage")["score"]
-    assert place(after, "Hyderabad")["score"] > place(before, "Hyderabad")["score"]
-    assert place(after, "Hyderabad")["money"]["profit"] > place(before, "Hyderabad")["money"]["profit"]
-    assert place(after, "Vijayawada")["score"] == place(before, "Vijayawada")["score"]
+def test_price_at_the_destination_changes_the_order(brokers):
+    before = rank(top_n=30)
+    add_listings("Hyderabad", "tomato", 100, 60, count=3)
+    after = rank(top_n=30)
+    assert after["destinations"][0]["region"] == "Hyderabad"
+    assert place(after, "Hyderabad")["money"]["gain"] > place(before, "Hyderabad")["money"]["gain"]
+    assert place(after, "Vijayawada")["money"] == place(before, "Vijayawada")["money"]
 
 
 def test_two_listings_do_not_set_the_price(brokers):
@@ -324,28 +326,19 @@ def test_two_listings_do_not_set_the_price(brokers):
     assert place(rank(), "Hyderabad")["price"]["source"].startswith("Telangana price")
 
 
-def test_storage_of_the_receiving_broker_changes_the_score(brokers):
-    brokers.append(("a", "Hyderabad", None))
-    unknown = rank()
-    assert factor(unknown, "Hyderabad", "storage")["score"] == 50
-    brokers[0] = ("a", "Hyderabad", {"cold_storage_kg": 9000})
-    cold = rank()
-    brokers[0] = ("a", "Hyderabad", {"open_yard_kg": 9000})  # of no use for tomatoes
-    yard = rank()
-    assert place(cold, "Hyderabad")["score"] > place(unknown, "Hyderabad")["score"] > place(yard, "Hyderabad")["score"]
-
-
-def test_reliability_of_the_receiving_broker_changes_the_score(brokers):
-    brokers.append(("a", "Hyderabad", None))
+def test_brokers_are_shown_but_do_not_change_the_order(brokers):
     before = rank()
+    brokers.append(("a", "Hyderabad", {"open_yard_kg": 9000}))  # of no use for tomatoes
     start = utc_now() - datetime.timedelta(days=30)
     shipment_store._write([
         {"_id": str(number), "sender_id": "x", "receiver_id": "a", "status": "cancelled", "crop": "tomato",
          "cancelled_by": "a", "expired": False, "ratings": [], "created_at": start, "accepted_at": start,
          "destination_region": "hyderabad", "quantity_kg": 1} for number in range(6)])
     after = rank()
-    assert factor(after, "Hyderabad", "reliability")["score"] < factor(before, "Hyderabad", "reliability")["score"]
-    assert place(after, "Hyderabad")["score"] < place(before, "Hyderabad")["score"]
+    assert [item["region"] for item in after["destinations"]] == [item["region"] for item in before["destinations"]]
+    facts = place(after, "Hyderabad")["facts"]
+    assert "0 of 6 shipments" in facts["reliability"] and "0 kg of cold storage" in facts["storage"]
+    assert place(after, "Hyderabad")["brokers"][0]["reliability"] < 65
 
 
 def test_best_broker_is_first_and_never_yourself(brokers):
@@ -354,10 +347,8 @@ def test_best_broker_is_first_and_never_yourself(brokers):
     assert [person["id"] for person in place(rank(), "Hyderabad")["brokers"]] == ["b", "a"]
 
 
-def test_no_broker_gives_the_labelled_neutral_scores(brokers):
-    result = rank()
-    assert (factor(result, "Hyderabad", "reliability")["score"], factor(result, "Hyderabad", "storage")["score"]) == (65, 50)
-    assert "No broker is registered here" in factor(result, "Hyderabad", "reliability")["reason"]
+def test_no_broker_is_said_openly(brokers):
+    assert place(rank(), "Hyderabad")["facts"]["reliability"] == "No broker is registered here."
 
 
 def shipment_to(region, kilograms, days_ago=0):
@@ -370,19 +361,20 @@ def test_listings_and_shipments_fill_a_market(brokers):
     need = daily_need("Vijayawada", "tomato")["threshold_kg"]
     add_listings("Vijayawada", "tomato", need * 0.5, 10)
     shipment_store._write([shipment_to("vijayawada", need * 0.3)])
-    item = place(rank(top_n=30), "Vijayawada")  # a nearly full market is far down the list
+    item = place(rank(top_n=30), "Vijayawada")
     assert item["saturation"] == "HIGH" and item["listed_kg"] == pytest.approx(need * 0.5)
-    assert item["quantity_kg"] == pytest.approx(min(need * 0.4, 5000 - daily_need("Guntur", "tomato")["threshold_kg"]), abs=0.1)
+    assert item["incoming_kg"] == pytest.approx(need * 0.3)
     shipment_store._write([shipment_to("vijayawada", need * 0.3, days_ago=20)])
     assert place(rank(top_n=30), "Vijayawada")["incoming_kg"] == 0
 
 
-def test_a_full_market_is_excluded(brokers):
-    add_listings("Vijayawada", "tomato", daily_need("Vijayawada", "tomato")["threshold_kg"] * 1.2, 10)
-    result = rank()
-    left_out = next(item for item in result["excluded"] if item["region"] == "Vijayawada")
-    assert "market is full" in left_out["reason"]
-    assert "Vijayawada" not in [item["region"] for item in result["destinations"]]
+def test_a_full_market_stays_with_a_warning(brokers):
+    """Need is only an estimate, so it warns and does not decide."""
+    need = daily_need("Vijayawada", "tomato")["threshold_kg"]
+    assert place(rank(quantity=need * 0.5, top_n=30), "Vijayawada")["warning"] is None
+    add_listings("Vijayawada", "tomato", need * 1.2, 10)
+    full = place(rank(quantity=need * 0.5, top_n=30), "Vijayawada")
+    assert "1.7 times" in full["warning"] and full["saturation"] == "HIGH"
 
 
 def test_far_places_are_excluded(brokers):
@@ -401,11 +393,11 @@ def test_critical_weather_excludes_only_perishable_crops(brokers, fake_weather):
     assert rice["destinations"] and rice["destinations"][0]["weather"]["level"] == "CRITICAL"
 
 
-@pytest.mark.parametrize("distance, saturation, weather, crop, excluded", [
-    (500, 1.19, "HIGH", "tomato", False), (500.1, 0, None, "rice", True), (10, 1.2, None, "rice", True),
-    (10, 0, "CRITICAL", "tomato", True), (10, 0, "CRITICAL", "onion", False)])
-def test_exclusion_limits(distance, saturation, weather, crop, excluded):
-    assert bool(ranking.exclusion(distance, saturation, weather, crop)) is excluded
+@pytest.mark.parametrize("distance, weather, crop, excluded", [
+    (500, "HIGH", "tomato", False), (500.1, None, "rice", True),
+    (10, "CRITICAL", "tomato", True), (10, "CRITICAL", "onion", False)])
+def test_exclusion_limits(distance, weather, crop, excluded):
+    assert bool(ranking.exclusion(distance, weather, crop)) is excluded
 
 
 def test_weather_requests_stay_within_the_free_limit(brokers, fake_weather):
@@ -416,18 +408,37 @@ def test_weather_requests_stay_within_the_free_limit(brokers, fake_weather):
     assert len(fake_weather.requests) == first
 
 
-def test_profit_is_the_difference_after_transport():
-    result = ranking.money(1000, source_price=10, price=14, transport=1000, bought_at=11)
-    assert (result["profit"], result["roi"], result["profit_after_purchase"]) == (3000, 3, 2000)
-    assert ranking.money(1000, 10, 10.5, 1000, None)["roi"] == -0.5
+@pytest.mark.parametrize("crop, truck, kilograms", [("onion", "medium", 10_000), ("tomato", "small", 2_500), ("rice", "large", 50_000)])
+def test_the_account_is_the_tested_formula(crop, truck, kilograms):
+    assert truck == cheapest_truck(kilograms)
+    costs = costs_for(crop)
+    away, home = account(22, kilograms, 300, truck, costs), account(20, kilograms, costs=costs)
+    per_100kg = 100 / kilograms
+    assert home["money_left"] * per_100kg == pytest.approx(net_at_home(2000, 0, costs), abs=0.1)
+    assert away["money_left"] * per_100kg == pytest.approx(net_if_sent(2200, 300, kilograms, 0, costs), abs=0.1)
+    assert home["truck"] == home["handling"] == 0
 
 
-def test_the_plan_uses_each_kilogram_once(brokers):
-    result = rank(quantity=60_000, truck_type="large")
-    plan = result["allocation"]
-    assert sum(row["quantity_kg"] for row in plan["plan"]) == pytest.approx(plan["send_kg"])
-    assert plan["send_kg"] + plan["not_placed_kg"] == pytest.approx(plan["wanted_kg"], abs=0.02)
-    assert all(row["profit"] > 0 for row in plan["plan"])
+def test_onions_use_exactly_the_values_of_the_price_test():
+    assert costs_for("onion") == Costs() and costs_for("tomato").road_loss_per_day > costs_for("rice").road_loss_per_day
+
+
+def test_the_broker_can_change_the_costs(brokers, client, broker):
+    usual, own = rank(top_n=30), rank(commission=0.0, handling_per_100kg=0.0, top_n=30)
+    assert usual["costs"]["commission_percent"] == 7 and own["costs"]["commission_percent"] == 0
+    for region in ("Hyderabad", "Vijayawada"):
+        assert place(own, region)["money"]["commission"] == place(own, region)["money"]["handling"] == 0
+        assert place(own, region)["money"]["money_left"] > place(usual, region)["money"]["money_left"]
+    reply = client.get("/market/demand/analysis/Guntur/tomato/5000?commission_percent=4&handling_per_100kg=0", headers=broker["headers"])
+    assert reply.status_code == 200 and reply.json()["costs"]["commission_percent"] == 4
+    assert reply.json()["costs"]["handling_per_100kg"] == 0
+
+
+def test_profit_on_what_was_paid(brokers):
+    result = rank(bought_at=11)
+    best = result["destinations"][0]["money"]
+    assert best["profit_after_purchase"] == best["money_left"] - 55_000
+    assert result["home"]["profit_after_purchase"] == result["home"]["money_left"] - 55_000
 
 
 def test_history_leaves_out_today(brokers):
@@ -443,6 +454,7 @@ def test_history_leaves_out_today(brokers):
 
 
 def test_analysis_checks_its_input(client, broker):
-    for path in ("rice/0", "rice/-5", "rice/nan", "rice/900000", "rice/500?truck_type=plane", "rice/500?bought_at=-1"):
+    for path in ("rice/0", "rice/-5", "rice/nan", "rice/900000", "rice/500?truck_type=plane", "rice/500?bought_at=-1",
+                 "rice/500?commission_percent=31", "rice/500?handling_per_100kg=-1"):
         reply = client.get(f"/market/demand/analysis/Guntur/{path}", headers=broker["headers"])
         assert reply.status_code == 422, path

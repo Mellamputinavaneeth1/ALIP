@@ -51,14 +51,14 @@ def test_from_crop_choice_to_delivery(client, new_user, fake_weather):
     call(sender, "GET", "/market/supply/Guntur")
     call(sender, "POST", f"/market/listings/{listing}/interest", {"offer_price_per_kg": 9.5})
     call(farmer, "POST", f"/market/listing/{listing}/interest/{sender['user_id']}/accept")
-    # 6 and 7. Other markets are compared, with a reason for every factor
+    # 6 and 7. Other markets are compared, with every cost
     analysis = call(sender, "GET", "/market/demand/analysis/Guntur/tomato/5000?bought_at=9.5&top_n=10")
     assert analysis["source"]["oversupplied"]
     place = next(item for item in analysis["destinations"] if item["region"] == "Hyderabad")
-    assert len(place["factors"]) == 7 and place["brokers"][0]["id"] == receiver["user_id"]
+    assert analysis["home"]["money_left"] > 0 and place["money"]["money_left"] > 0 and place["brokers"][0]["id"] == receiver["user_id"]
     # 8. The shipment is sent and followed
     shipment = call(sender, "POST", "/market/shipments", {
-        "listing_id": listing, "destination_region": "Hyderabad", "quantity_kg": place["quantity_kg"],
+        "listing_id": listing, "destination_region": "Hyderabad", "quantity_kg": analysis["quantity_kg"],
         "receiver_id": receiver["user_id"], "price_per_kg": 13})["shipment"]["id"]
     for user, step in ((receiver, "accept"), (sender, "send"), (receiver, "deliver")):
         call(user, "POST", f"/market/shipments/{shipment}/{step}")

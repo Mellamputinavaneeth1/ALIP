@@ -1,0 +1,1337 @@
+{
+ "plan": "docs/PRICE_TEST_PLAN.md",
+ "unit": "Rs per 100 kg",
+ "cleaning": {
+  "rows": 965314,
+  "price of zero or less": 442,
+  "usual price outside the range": 21923,
+  "far from the weeks before": 2522,
+  "rows left": 940427
+ },
+ "costs": {
+  "commission": 0.07,
+  "truck_factor": 1.0,
+  "handling_per_100kg": 30.0,
+  "market_loss": 0.0196,
+  "road_loss_per_day": 0.01,
+  "waiting_loss_per_day": 0.01,
+  "road_factor": 1.3,
+  "km_per_day": 400.0
+ },
+ "markets": {
+  "Pune": {
+   "market": "Junnar",
+   "variety": "Other",
+   "grade": "FAQ",
+   "tonnes": 310.5,
+   "weeks_2014_2018": 0.85,
+   "weeks_2019": 0.85
+  },
+  "Nagpur": {
+   "market": "Nagpur",
+   "variety": "Red",
+   "grade": "FAQ",
+   "tonnes": 174.0,
+   "weeks_2014_2018": 0.96,
+   "weeks_2019": 1.0
+  },
+  "Aurangabad": {
+   "market": "Chattrapati Sambhajinagar",
+   "variety": "Other",
+   "grade": "FAQ",
+   "tonnes": 35.0,
+   "weeks_2014_2018": 0.94,
+   "weeks_2019": 1.0
+  },
+  "Bangalore": {
+   "market": "Bangalore",
+   "variety": "Puna",
+   "grade": "FAQ",
+   "tonnes": 2225.0,
+   "weeks_2014_2018": 0.8,
+   "weeks_2019": 0.96
+  },
+  "Mysore": {
+   "market": "Mysore (Bandipalya)",
+   "variety": "Other",
+   "grade": "FAQ",
+   "tonnes": 157.0,
+   "weeks_2014_2018": 0.76,
+   "weeks_2019": 0.98
+  },
+  "Delhi": {
+   "market": "Azadpur",
+   "variety": "Onion",
+   "grade": "FAQ",
+   "tonnes": 943.8,
+   "weeks_2014_2018": 1.0,
+   "weeks_2019": 0.87
+  },
+  "Lucknow": {
+   "market": "Lucknow",
+   "variety": "Red",
+   "grade": "FAQ",
+   "tonnes": 104.0,
+   "weeks_2014_2018": 0.89,
+   "weeks_2019": 0.91
+  },
+  "Indore": {
+   "market": "Indore(F&V)",
+   "variety": "Onion",
+   "grade": "FAQ",
+   "tonnes": 772.4,
+   "weeks_2014_2018": 0.86,
+   "weeks_2019": 0.89
+  },
+  "Bhopal": {
+   "market": "Bhopal(F&V)",
+   "variety": "Other",
+   "grade": "FAQ",
+   "tonnes": 67.2,
+   "weeks_2014_2018": 0.87,
+   "weeks_2019": 0.89
+  },
+  "Ahmedabad": {
+   "market": "Ahmedabad(Chimanbhai Patal Market Vasana)",
+   "variety": "Local",
+   "grade": "FAQ",
+   "tonnes": 627.0,
+   "weeks_2014_2018": 0.93,
+   "weeks_2019": 0.85
+  },
+  "Surat": {
+   "market": "Surat",
+   "variety": "Other",
+   "grade": "FAQ",
+   "tonnes": 160.0,
+   "weeks_2014_2018": 0.92,
+   "weeks_2019": 0.87
+  },
+  "Kochi": {
+   "market": "Aluva",
+   "variety": "Big",
+   "grade": "FAQ",
+   "tonnes": 16.0,
+   "weeks_2014_2018": 0.98,
+   "weeks_2019": 0.89
+  },
+  "Thiruvananthapuram": {
+   "market": "Chala",
+   "variety": "Big",
+   "grade": "FAQ",
+   "tonnes": 13.0,
+   "weeks_2014_2018": 0.85,
+   "weeks_2019": 0.87
+  }
+ },
+ "markets_in_reach": {
+  "Pune": 2,
+  "Nagpur": 3,
+  "Aurangabad": 6,
+  "Bangalore": 3,
+  "Mysore": 3,
+  "Delhi": 1,
+  "Lucknow": 1,
+  "Indore": 5,
+  "Bhopal": 4,
+  "Ahmedabad": 4,
+  "Surat": 4,
+  "Kochi": 3,
+  "Thiruvananthapuram": 3
+ },
+ "periods": {
+  "2020-2022": {
+   "days": [
+    "2020-01-01",
+    "2022-12-31"
+   ],
+   "cases": 8991,
+   "of": 10419,
+   "rules": {
+    "A": {
+     "rule": "Sell at home",
+     "money_left": 1774.8,
+     "against_home": 0.0,
+     "regret": 287.2,
+     "worst_5_percent": 0.0,
+     "better_than_home": 0.0,
+     "worse_than_home": 0.0,
+     "sent": 0.0
+    },
+    "B": {
+     "rule": "Best market of 2014-2018",
+     "money_left": 1978.1,
+     "against_home": 203.3,
+     "regret": 83.9,
+     "worst_5_percent": -356.6,
+     "better_than_home": 0.377,
+     "worse_than_home": 0.126,
+     "sent": 0.503
+    },
+    "C": {
+     "rule": "Highest last price",
+     "money_left": 1987.6,
+     "against_home": 212.8,
+     "regret": 74.4,
+     "worst_5_percent": -518.3,
+     "better_than_home": 0.449,
+     "worse_than_home": 0.179,
+     "sent": 0.629
+    },
+    "D": {
+     "rule": "Last price minus the truck",
+     "money_left": 1999.2,
+     "against_home": 224.4,
+     "regret": 62.8,
+     "worst_5_percent": -401.7,
+     "better_than_home": 0.435,
+     "worse_than_home": 0.114,
+     "sent": 0.549
+    },
+    "E": {
+     "rule": "Money left after all costs",
+     "money_left": 2002.4,
+     "against_home": 227.6,
+     "regret": 59.6,
+     "worst_5_percent": -318.9,
+     "better_than_home": 0.416,
+     "worse_than_home": 0.074,
+     "sent": 0.49
+    },
+    "F": {
+     "rule": "ALIP's present ranking",
+     "money_left": 1948.7,
+     "against_home": 173.9,
+     "regret": 113.3,
+     "worst_5_percent": -369.1,
+     "better_than_home": 0.407,
+     "worse_than_home": 0.108,
+     "sent": 0.516
+    },
+    "F2": {
+     "rule": "ALIP's full plan with a split load",
+     "money_left": 1868.2,
+     "against_home": 93.4,
+     "regret": 193.8,
+     "worst_5_percent": -294.8,
+     "better_than_home": 0.38,
+     "worse_than_home": 0.184
+    },
+    "H": {
+     "rule": "Best choice if the future were known",
+     "money_left": 2062.0,
+     "against_home": 287.2,
+     "regret": 0.0,
+     "worst_5_percent": 0.0,
+     "better_than_home": 0.493,
+     "worse_than_home": 0.0,
+     "sent": 0.493
+    }
+   },
+   "differences": {
+    "F - E": {
+     "mean": -51.4,
+     "low": -67.3,
+     "high": -36.5,
+     "cases": 9545,
+     "left_out": 874,
+     "result": "E wins"
+    },
+    "F2 - E": {
+     "mean": -131.7,
+     "low": -155.6,
+     "high": -110.8,
+     "cases": 9519,
+     "left_out": 900,
+     "result": "E wins"
+    },
+    "F - A": {
+     "mean": 183.8,
+     "low": 161.4,
+     "high": 206.0,
+     "cases": 9765,
+     "left_out": 654,
+     "result": "F wins"
+    },
+    "E - A": {
+     "mean": 234.4,
+     "low": 201.7,
+     "high": 269.1,
+     "cases": 9765,
+     "left_out": 654,
+     "result": "E wins"
+    },
+    "E - B": {
+     "mean": 23.8,
+     "low": 11.8,
+     "high": 35.3,
+     "cases": 9176,
+     "left_out": 1243,
+     "result": "E wins"
+    },
+    "E - C": {
+     "mean": 13.9,
+     "low": 8.8,
+     "high": 18.8,
+     "cases": 9533,
+     "left_out": 886,
+     "result": "E wins"
+    },
+    "E - D": {
+     "mean": 2.9,
+     "low": 0.4,
+     "high": 6.0,
+     "cases": 9668,
+     "left_out": 751,
+     "result": "E wins"
+    },
+    "H - E": {
+     "mean": 57.2,
+     "low": 46.3,
+     "high": 69.1,
+     "cases": 9765,
+     "left_out": 654,
+     "result": "H wins"
+    }
+   },
+   "F - E, blocks of 7 days": {
+    "mean": -51.4,
+    "low": -62.8,
+    "high": -40.4,
+    "cases": 9545,
+    "left_out": 874,
+    "result": "E wins"
+   },
+   "F - E, blocks of 28 days": {
+    "mean": -51.4,
+    "low": -71.9,
+    "high": -33.9,
+    "cases": 9545,
+    "left_out": 874,
+    "result": "E wins"
+   },
+   "F - E, failed trips counted": {
+    "mean": -45.6,
+    "low": -62.6,
+    "high": -30.4,
+    "cases": 10419,
+    "left_out": 0,
+    "result": "E wins"
+   },
+   "same_choice_F_and_E": 0.777,
+   "F - E by home region": {
+    "Ahmedabad": {
+     "mean": -4.1,
+     "cases": 400
+    },
+    "Aurangabad": {
+     "mean": -98.2,
+     "cases": 721
+    },
+    "Bangalore": {
+     "mean": -93.6,
+     "cases": 942
+    },
+    "Bhopal": {
+     "mean": -148.4,
+     "cases": 767
+    },
+    "Delhi": {
+     "mean": -14.6,
+     "cases": 644
+    },
+    "Indore": {
+     "mean": -66.1,
+     "cases": 622
+    },
+    "Kochi": {
+     "mean": 1.2,
+     "cases": 940
+    },
+    "Lucknow": {
+     "mean": -2.6,
+     "cases": 665
+    },
+    "Mysore": {
+     "mean": -228.8,
+     "cases": 629
+    },
+    "Nagpur": {
+     "mean": 3.0,
+     "cases": 873
+    },
+    "Pune": {
+     "mean": -12.8,
+     "cases": 679
+    },
+    "Surat": {
+     "mean": -19.9,
+     "cases": 842
+    },
+    "Thiruvananthapuram": {
+     "mean": 2.4,
+     "cases": 821
+    }
+   },
+   "F - E by year": {
+    "2020": -71.4,
+    "2021": -42.7,
+    "2022": -43.6
+   }
+  },
+  "2023-2024": {
+   "days": [
+    "2023-01-01",
+    "2024-12-31"
+   ],
+   "cases": 6764,
+   "of": 7683,
+   "rules": {
+    "A": {
+     "rule": "Sell at home",
+     "money_left": 2040.4,
+     "against_home": 0.0,
+     "regret": 229.2,
+     "worst_5_percent": 0.0,
+     "better_than_home": 0.0,
+     "worse_than_home": 0.0,
+     "sent": 0.0
+    },
+    "B": {
+     "rule": "Best market of 2014-2018",
+     "money_left": 2166.7,
+     "against_home": 126.3,
+     "regret": 102.9,
+     "worst_5_percent": -594.6,
+     "better_than_home": 0.309,
+     "worse_than_home": 0.152,
+     "sent": 0.461
+    },
+    "C": {
+     "rule": "Highest last price",
+     "money_left": 2192.9,
+     "against_home": 152.5,
+     "regret": 76.7,
+     "worst_5_percent": -508.3,
+     "better_than_home": 0.387,
+     "worse_than_home": 0.207,
+     "sent": 0.594
+    },
+    "D": {
+     "rule": "Last price minus the truck",
+     "money_left": 2209.7,
+     "against_home": 169.3,
+     "regret": 59.9,
+     "worst_5_percent": -420.3,
+     "better_than_home": 0.379,
+     "worse_than_home": 0.117,
+     "sent": 0.496
+    },
+    "E": {
+     "rule": "Money left after all costs",
+     "money_left": 2214.9,
+     "against_home": 174.5,
+     "regret": 54.7,
+     "worst_5_percent": -309.3,
+     "better_than_home": 0.358,
+     "worse_than_home": 0.068,
+     "sent": 0.427
+    },
+    "F": {
+     "rule": "ALIP's present ranking",
+     "money_left": 2176.5,
+     "against_home": 136.1,
+     "regret": 93.1,
+     "worst_5_percent": -361.9,
+     "better_than_home": 0.354,
+     "worse_than_home": 0.107,
+     "sent": 0.461
+    },
+    "F2": {
+     "rule": "ALIP's full plan with a split load",
+     "money_left": 2116.7,
+     "against_home": 76.3,
+     "regret": 152.9,
+     "worst_5_percent": -295.1,
+     "better_than_home": 0.328,
+     "worse_than_home": 0.189
+    },
+    "H": {
+     "rule": "Best choice if the future were known",
+     "money_left": 2269.6,
+     "against_home": 229.2,
+     "regret": 0.0,
+     "worst_5_percent": 0.0,
+     "better_than_home": 0.431,
+     "worse_than_home": 0.0,
+     "sent": 0.431
+    }
+   },
+   "differences": {
+    "F - E": {
+     "mean": -38.7,
+     "low": -49.8,
+     "high": -28.5,
+     "cases": 7038,
+     "left_out": 645,
+     "result": "E wins"
+    },
+    "F2 - E": {
+     "mean": -101.1,
+     "low": -118.4,
+     "high": -85.2,
+     "cases": 7024,
+     "left_out": 659,
+     "result": "E wins"
+    },
+    "F - A": {
+     "mean": 151.0,
+     "low": 126.3,
+     "high": 179.6,
+     "cases": 7221,
+     "left_out": 462,
+     "result": "F wins"
+    },
+    "E - A": {
+     "mean": 190.4,
+     "low": 161.4,
+     "high": 223.1,
+     "cases": 7195,
+     "left_out": 488,
+     "result": "E wins"
+    },
+    "E - B": {
+     "mean": 50.5,
+     "low": 31.6,
+     "high": 77.6,
+     "cases": 6912,
+     "left_out": 771,
+     "result": "E wins"
+    },
+    "E - C": {
+     "mean": 21.3,
+     "low": 17.4,
+     "high": 25.5,
+     "cases": 7056,
+     "left_out": 627,
+     "result": "E wins"
+    },
+    "E - D": {
+     "mean": 5.0,
+     "low": 2.3,
+     "high": 7.9,
+     "cases": 7116,
+     "left_out": 567,
+     "result": "E wins"
+    },
+    "H - E": {
+     "mean": 53.5,
+     "low": 38.6,
+     "high": 71.4,
+     "cases": 7195,
+     "left_out": 488,
+     "result": "H wins"
+    }
+   },
+   "F - E, blocks of 7 days": {
+    "mean": -38.7,
+    "low": -47.5,
+    "high": -29.7,
+    "cases": 7038,
+    "left_out": 645,
+    "result": "E wins"
+   },
+   "F - E, blocks of 28 days": {
+    "mean": -38.7,
+    "low": -52.3,
+    "high": -26.4,
+    "cases": 7038,
+    "left_out": 645,
+    "result": "E wins"
+   },
+   "F - E, failed trips counted": {
+    "mean": -33.8,
+    "low": -45.6,
+    "high": -22.4,
+    "cases": 7683,
+    "left_out": 0,
+    "result": "E wins"
+   },
+   "same_choice_F_and_E": 0.782,
+   "F - E by home region": {
+    "Ahmedabad": {
+     "mean": -12.2,
+     "cases": 619
+    },
+    "Aurangabad": {
+     "mean": -64.9,
+     "cases": 503
+    },
+    "Bangalore": {
+     "mean": -113.3,
+     "cases": 513
+    },
+    "Bhopal": {
+     "mean": -185.5,
+     "cases": 319
+    },
+    "Delhi": {
+     "mean": -7.8,
+     "cases": 714
+    },
+    "Indore": {
+     "mean": -44.6,
+     "cases": 318
+    },
+    "Kochi": {
+     "mean": 0.5,
+     "cases": 644
+    },
+    "Lucknow": {
+     "mean": 5.7,
+     "cases": 731
+    },
+    "Mysore": {
+     "mean": -213.3,
+     "cases": 437
+    },
+    "Nagpur": {
+     "mean": 0.4,
+     "cases": 653
+    },
+    "Pune": {
+     "mean": -5.5,
+     "cases": 389
+    },
+    "Surat": {
+     "mean": -9.2,
+     "cases": 593
+    },
+    "Thiruvananthapuram": {
+     "mean": 1.9,
+     "cases": 605
+    }
+   },
+   "F - E by year": {
+    "2023": -42.6,
+    "2024": -34.0
+   }
+  }
+ },
+ "checks for 2023-2024": {
+  "commission 1%": {
+   "F - E": {
+    "mean": -40.4,
+    "low": -52.4,
+    "high": -29.3,
+    "cases": 7031,
+    "left_out": 652,
+    "result": "E wins"
+   },
+   "F - A": {
+    "mean": 165.6,
+    "low": 139.1,
+    "high": 196.1,
+    "cases": 7221,
+    "left_out": 462,
+    "result": "F wins"
+   },
+   "E - A": {
+    "mean": 206.3,
+    "low": 175.4,
+    "high": 241.9,
+    "cases": 7186,
+    "left_out": 497,
+    "result": "E wins"
+   },
+   "H - E": {
+    "mean": 58.1,
+    "low": 41.9,
+    "high": 77.6,
+    "cases": 7186,
+    "left_out": 497,
+    "result": "H wins"
+   }
+  },
+  "commission 5%": {
+   "F - E": {
+    "mean": -39.2,
+    "low": -50.6,
+    "high": -28.8,
+    "cases": 7038,
+    "left_out": 645,
+    "result": "E wins"
+   },
+   "F - A": {
+    "mean": 155.9,
+    "low": 130.6,
+    "high": 185.1,
+    "cases": 7221,
+    "left_out": 462,
+    "result": "F wins"
+   },
+   "E - A": {
+    "mean": 195.9,
+    "low": 166.2,
+    "high": 229.3,
+    "cases": 7192,
+    "left_out": 491,
+    "result": "E wins"
+   },
+   "H - E": {
+    "mean": 55.0,
+    "low": 39.7,
+    "high": 73.4,
+    "cases": 7192,
+    "left_out": 491,
+    "result": "H wins"
+   }
+  },
+  "commission 9%": {
+   "F - E": {
+    "mean": -37.8,
+    "low": -48.7,
+    "high": -27.9,
+    "cases": 7038,
+    "left_out": 645,
+    "result": "E wins"
+   },
+   "F - A": {
+    "mean": 146.2,
+    "low": 121.9,
+    "high": 174.2,
+    "cases": 7221,
+    "left_out": 462,
+    "result": "F wins"
+   },
+   "E - A": {
+    "mean": 184.7,
+    "low": 156.3,
+    "high": 216.6,
+    "cases": 7195,
+    "left_out": 488,
+    "result": "E wins"
+   },
+   "H - E": {
+    "mean": 52.2,
+    "low": 37.6,
+    "high": 69.7,
+    "cases": 7195,
+    "left_out": 488,
+    "result": "H wins"
+   }
+  },
+  "truck x 0.5": {
+   "F - E": {
+    "mean": -41.9,
+    "low": -53.3,
+    "high": -30.9,
+    "cases": 6997,
+    "left_out": 686,
+    "result": "E wins"
+   },
+   "F - A": {
+    "mean": 181.4,
+    "low": 155.8,
+    "high": 210.6,
+    "cases": 7221,
+    "left_out": 462,
+    "result": "F wins"
+   },
+   "E - A": {
+    "mean": 224.0,
+    "low": 194.3,
+    "high": 257.3,
+    "cases": 7143,
+    "left_out": 540,
+    "result": "E wins"
+   },
+   "H - E": {
+    "mean": 55.4,
+    "low": 39.4,
+    "high": 74.7,
+    "cases": 7143,
+    "left_out": 540,
+    "result": "H wins"
+   }
+  },
+  "truck x 0.75": {
+   "F - E": {
+    "mean": -39.5,
+    "low": -51.2,
+    "high": -28.7,
+    "cases": 7019,
+    "left_out": 664,
+    "result": "E wins"
+   },
+   "F - A": {
+    "mean": 166.2,
+    "low": 141.1,
+    "high": 195.2,
+    "cases": 7221,
+    "left_out": 462,
+    "result": "F wins"
+   },
+   "E - A": {
+    "mean": 206.4,
+    "low": 176.8,
+    "high": 240.1,
+    "cases": 7167,
+    "left_out": 516,
+    "result": "E wins"
+   },
+   "H - E": {
+    "mean": 54.8,
+    "low": 39.3,
+    "high": 73.8,
+    "cases": 7167,
+    "left_out": 516,
+    "result": "H wins"
+   }
+  },
+  "truck x 1.25": {
+   "F - E": {
+    "mean": -38.8,
+    "low": -49.9,
+    "high": -28.8,
+    "cases": 7049,
+    "left_out": 634,
+    "result": "E wins"
+   },
+   "F - A": {
+    "mean": 135.9,
+    "low": 111.1,
+    "high": 164.3,
+    "cases": 7221,
+    "left_out": 462,
+    "result": "F wins"
+   },
+   "E - A": {
+    "mean": 175.2,
+    "low": 147.0,
+    "high": 207.1,
+    "cases": 7198,
+    "left_out": 485,
+    "result": "E wins"
+   },
+   "H - E": {
+    "mean": 52.3,
+    "low": 37.5,
+    "high": 70.0,
+    "cases": 7198,
+    "left_out": 485,
+    "result": "H wins"
+   }
+  },
+  "truck x 1.5": {
+   "F - E": {
+    "mean": -39.4,
+    "low": -49.9,
+    "high": -29.8,
+    "cases": 7070,
+    "left_out": 613,
+    "result": "E wins"
+   },
+   "F - A": {
+    "mean": 120.7,
+    "low": 96.1,
+    "high": 148.6,
+    "cases": 7221,
+    "left_out": 462,
+    "result": "F wins"
+   },
+   "E - A": {
+    "mean": 161.2,
+    "low": 133.8,
+    "high": 192.6,
+    "cases": 7226,
+    "left_out": 457,
+    "result": "E wins"
+   },
+   "H - E": {
+    "mean": 51.4,
+    "low": 37.0,
+    "high": 68.8,
+    "cases": 7226,
+    "left_out": 457,
+    "result": "H wins"
+   }
+  },
+  "truck x 2": {
+   "F - E": {
+    "mean": -44.4,
+    "low": -54.3,
+    "high": -35.2,
+    "cases": 7092,
+    "left_out": 591,
+    "result": "E wins"
+   },
+   "F - A": {
+    "mean": 90.3,
+    "low": 66.4,
+    "high": 118.0,
+    "cases": 7221,
+    "left_out": 462,
+    "result": "F wins"
+   },
+   "E - A": {
+    "mean": 135.7,
+    "low": 109.1,
+    "high": 166.3,
+    "cases": 7263,
+    "left_out": 420,
+    "result": "E wins"
+   },
+   "H - E": {
+    "mean": 48.9,
+    "low": 35.1,
+    "high": 65.8,
+    "cases": 7263,
+    "left_out": 420,
+    "result": "H wins"
+   }
+  },
+  "handling Rs 9": {
+   "F - E": {
+    "mean": -37.1,
+    "low": -48.4,
+    "high": -26.7,
+    "cases": 7033,
+    "left_out": 650,
+    "result": "E wins"
+   },
+   "F - A": {
+    "mean": 161.1,
+    "low": 136.0,
+    "high": 189.9,
+    "cases": 7221,
+    "left_out": 462,
+    "result": "F wins"
+   },
+   "E - A": {
+    "mean": 199.1,
+    "low": 169.9,
+    "high": 232.1,
+    "cases": 7181,
+    "left_out": 502,
+    "result": "E wins"
+   },
+   "H - E": {
+    "mean": 54.7,
+    "low": 39.2,
+    "high": 73.5,
+    "cases": 7181,
+    "left_out": 502,
+    "result": "H wins"
+   }
+  },
+  "handling Rs 100": {
+   "F - E": {
+    "mean": -44.1,
+    "low": -55.2,
+    "high": -33.7,
+    "cases": 7043,
+    "left_out": 640,
+    "result": "E wins"
+   },
+   "F - A": {
+    "mean": 117.5,
+    "low": 92.9,
+    "high": 145.5,
+    "cases": 7221,
+    "left_out": 462,
+    "result": "F wins"
+   },
+   "E - A": {
+    "mean": 161.8,
+    "low": 134.5,
+    "high": 193.6,
+    "cases": 7224,
+    "left_out": 459,
+    "result": "E wins"
+   },
+   "H - E": {
+    "mean": 51.7,
+    "low": 36.9,
+    "high": 69.4,
+    "cases": 7224,
+    "left_out": 459,
+    "result": "H wins"
+   }
+  },
+  "market loss 0.98%": {
+   "F - E": {
+    "mean": -39.0,
+    "low": -50.3,
+    "high": -28.7,
+    "cases": 7038,
+    "left_out": 645,
+    "result": "E wins"
+   },
+   "F - A": {
+    "mean": 153.3,
+    "low": 128.3,
+    "high": 182.2,
+    "cases": 7221,
+    "left_out": 462,
+    "result": "F wins"
+   },
+   "E - A": {
+    "mean": 193.1,
+    "low": 163.7,
+    "high": 226.1,
+    "cases": 7192,
+    "left_out": 491,
+    "result": "E wins"
+   },
+   "H - E": {
+    "mean": 54.1,
+    "low": 39.1,
+    "high": 72.1,
+    "cases": 7192,
+    "left_out": 491,
+    "result": "H wins"
+   }
+  },
+  "market loss 3.92%": {
+   "F - E": {
+    "mean": -37.9,
+    "low": -48.8,
+    "high": -27.9,
+    "cases": 7038,
+    "left_out": 645,
+    "result": "E wins"
+   },
+   "F - A": {
+    "mean": 146.5,
+    "low": 122.3,
+    "high": 174.5,
+    "cases": 7221,
+    "left_out": 462,
+    "result": "F wins"
+   },
+   "E - A": {
+    "mean": 185.1,
+    "low": 156.7,
+    "high": 217.0,
+    "cases": 7195,
+    "left_out": 488,
+    "result": "E wins"
+   },
+   "H - E": {
+    "mean": 52.3,
+    "low": 37.7,
+    "high": 69.8,
+    "cases": 7195,
+    "left_out": 488,
+    "result": "H wins"
+   }
+  },
+  "road loss 0.5% a day": {
+   "F - E": {
+    "mean": -38.8,
+    "low": -50.6,
+    "high": -28.1,
+    "cases": 7025,
+    "left_out": 658,
+    "result": "E wins"
+   },
+   "F - A": {
+    "mean": 159.3,
+    "low": 133.4,
+    "high": 189.1,
+    "cases": 7221,
+    "left_out": 462,
+    "result": "F wins"
+   },
+   "E - A": {
+    "mean": 198.3,
+    "low": 168.0,
+    "high": 232.6,
+    "cases": 7181,
+    "left_out": 502,
+    "result": "E wins"
+   },
+   "H - E": {
+    "mean": 54.3,
+    "low": 38.9,
+    "high": 73.1,
+    "cases": 7181,
+    "left_out": 502,
+    "result": "H wins"
+   }
+  },
+  "road loss 2.0% a day": {
+   "F - E": {
+    "mean": -38.5,
+    "low": -49.3,
+    "high": -28.3,
+    "cases": 7048,
+    "left_out": 635,
+    "result": "E wins"
+   },
+   "F - A": {
+    "mean": 134.5,
+    "low": 111.4,
+    "high": 161.1,
+    "cases": 7221,
+    "left_out": 462,
+    "result": "F wins"
+   },
+   "E - A": {
+    "mean": 173.9,
+    "low": 147.1,
+    "high": 204.4,
+    "cases": 7205,
+    "left_out": 478,
+    "result": "E wins"
+   },
+   "H - E": {
+    "mean": 51.8,
+    "low": 37.2,
+    "high": 69.1,
+    "cases": 7205,
+    "left_out": 478,
+    "result": "H wins"
+   }
+  },
+  "load 2 tonnes": {
+   "F - E": {
+    "mean": -42.7,
+    "low": -50.7,
+    "high": -35.0,
+    "cases": 7170,
+    "left_out": 513,
+    "result": "E wins"
+   },
+   "F - A": {
+    "mean": 28.9,
+    "low": 10.7,
+    "high": 50.8,
+    "cases": 7253,
+    "left_out": 430,
+    "result": "F wins"
+   },
+   "E - A": {
+    "mean": 74.3,
+    "low": 52.4,
+    "high": 100.1,
+    "cases": 7337,
+    "left_out": 346,
+    "result": "E wins"
+   },
+   "H - E": {
+    "mean": 42.7,
+    "low": 31.6,
+    "high": 56.7,
+    "cases": 7337,
+    "left_out": 346,
+    "result": "H wins"
+   }
+  },
+  "load 25 tonnes": {
+   "F - E": {
+    "mean": -66.4,
+    "low": -79.0,
+    "high": -54.7,
+    "cases": 7005,
+    "left_out": 678,
+    "result": "E wins"
+   },
+   "F - A": {
+    "mean": 153.5,
+    "low": 131.3,
+    "high": 177.5,
+    "cases": 7286,
+    "left_out": 397,
+    "result": "F wins"
+   },
+   "E - A": {
+    "mean": 218.2,
+    "low": 188.6,
+    "high": 251.5,
+    "cases": 7155,
+    "left_out": 528,
+    "result": "E wins"
+   },
+   "H - E": {
+    "mean": 55.7,
+    "low": 39.6,
+    "high": 75.0,
+    "cases": 7155,
+    "left_out": 528,
+    "result": "H wins"
+   }
+  },
+  "same quality everywhere": {
+   "F - E": {
+    "mean": -23.1,
+    "low": -30.1,
+    "high": -16.3,
+    "cases": 7157,
+    "left_out": 526,
+    "result": "E wins"
+   },
+   "F - A": {
+    "mean": 76.3,
+    "low": 54.6,
+    "high": 101.0,
+    "cases": 7289,
+    "left_out": 394,
+    "result": "F wins"
+   },
+   "E - A": {
+    "mean": 99.7,
+    "low": 75.8,
+    "high": 127.9,
+    "cases": 7257,
+    "left_out": 426,
+    "result": "E wins"
+   },
+   "H - E": {
+    "mean": 91.8,
+    "low": 68.5,
+    "high": 120.5,
+    "cases": 7257,
+    "left_out": 426,
+    "result": "H wins"
+   }
+  },
+  "without old prices": {
+   "F - E": {
+    "mean": -29.9,
+    "low": -39.8,
+    "high": -21.0,
+    "cases": 6109,
+    "left_out": 828,
+    "result": "E wins"
+   },
+   "F - A": {
+    "mean": 149.0,
+    "low": 122.7,
+    "high": 180.0,
+    "cases": 6365,
+    "left_out": 572,
+    "result": "F wins"
+   },
+   "E - A": {
+    "mean": 178.3,
+    "low": 145.6,
+    "high": 215.3,
+    "cases": 6261,
+    "left_out": 676,
+    "result": "E wins"
+   },
+   "H - E": {
+    "mean": 59.4,
+    "low": 43.4,
+    "high": 80.3,
+    "cases": 6261,
+    "left_out": 676,
+    "result": "H wins"
+   }
+  },
+  "only large markets": {
+   "F - E": {
+    "mean": -6.6,
+    "low": -10.4,
+    "high": -2.8,
+    "cases": 4694,
+    "left_out": 214,
+    "result": "E wins"
+   },
+   "F - A": {
+    "mean": 40.4,
+    "low": 25.0,
+    "high": 58.9,
+    "cases": 4722,
+    "left_out": 186,
+    "result": "F wins"
+   },
+   "E - A": {
+    "mean": 45.5,
+    "low": 31.1,
+    "high": 62.9,
+    "cases": 4731,
+    "left_out": 177,
+    "result": "E wins"
+   },
+   "H - E": {
+    "mean": 42.7,
+    "low": 33.0,
+    "high": 54.5,
+    "cases": 4731,
+    "left_out": 177,
+    "result": "H wins"
+   }
+  },
+  "large, same quality": {
+   "F - E": {
+    "mean": -9.8,
+    "low": -14.5,
+    "high": -5.5,
+    "cases": 4740,
+    "left_out": 168,
+    "result": "E wins"
+   },
+   "F - A": {
+    "mean": 51.7,
+    "low": 34.8,
+    "high": 70.1,
+    "cases": 4757,
+    "left_out": 151,
+    "result": "F wins"
+   },
+   "E - A": {
+    "mean": 61.1,
+    "low": 43.5,
+    "high": 81.4,
+    "cases": 4757,
+    "left_out": 151,
+    "result": "E wins"
+   },
+   "H - E": {
+    "mean": 47.5,
+    "low": 34.7,
+    "high": 63.6,
+    "cases": 4757,
+    "left_out": 151,
+    "result": "H wins"
+   }
+  },
+  "without Bangalore, Mysore": {
+   "F - E": {
+    "mean": -19.8,
+    "low": -29.1,
+    "high": -11.3,
+    "cases": 6088,
+    "left_out": 469,
+    "result": "E wins"
+   },
+   "F - A": {
+    "mean": 98.6,
+    "low": 73.3,
+    "high": 127.2,
+    "cases": 6150,
+    "left_out": 407,
+    "result": "F wins"
+   },
+   "E - A": {
+    "mean": 122.3,
+    "low": 93.6,
+    "high": 153.9,
+    "cases": 6211,
+    "left_out": 346,
+    "result": "E wins"
+   },
+   "H - E": {
+    "mean": 50.3,
+    "low": 35.2,
+    "high": 68.8,
+    "cases": 6211,
+    "left_out": 346,
+    "result": "H wins"
+   }
+  }
+ }
+}

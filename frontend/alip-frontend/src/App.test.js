@@ -148,3 +148,33 @@ test('the reason of the server is shown, or a fallback', () => {
   expect(getErrorMessage(reply([{ msg: 'Value error, Enter a price' }]), 'fallback')).toBe('Enter a price');
   expect(getErrorMessage(new Error('Network Error'), 'fallback')).toBe('fallback');
 });
+
+test('the market page puts the most money left first and shows every cost', async () => {
+  const money = { sale: 26000, lost_weight: 800, commission: 1700, truck: 3000, handling: 300, money_left: 20200, gain: 1700, roi: 0.57, profit_after_purchase: null };
+  const place = (region, more) => ({
+    region, state: 'Gujarat', distance_km: 100, road_km: 130, travel_days: 1, has_listings: false, brokers: [], saturation: 'LOW', warning: null, money,
+    price: { price_per_kg: 26, source: 'Gujarat price' }, transport: { trucks: 1, truck_type: 'small' }, weather: { level: 'LOW', timing: 'Go' },
+    facts: { market: 'Need text', reliability: 'Broker text', storage: 'Storage text', weather: 'Weather text' }, ...more,
+  });
+  const need = { quality: 'rough', population: 1, kg_per_person_month: 1, daily_need_kg: 1, alip_share: 0.1, sources: [] };
+  const result = {
+    region: 'Guntur', crop_label: 'Tomato', quantity_kg: 1000, message: 'Send it to Surat.', suggestion: 'Surat',
+    source_price: { price_per_kg: 20, source: 'State price' }, home: { sale: 20000, lost_weight: 100, commission: 1400, truck: 0, handling: 0, money_left: 18500 },
+    costs: { commission_percent: 7, handling_per_100kg: 30, market_loss_percent: 2, road_loss_percent_per_day: 1, road_factor: 1.3 },
+    source: { oversupplied: false, threshold_kg: 10, oversupply_ratio: 0.1, quantity_kg: 1, other_listings_kg: 0, supply_kg: 1, trend: 'unknown', z: { interpretation: '', z_score: null }, need },
+    urgency: { score: 1, label: 'WATCH', reasoning: '' }, seasonal_context: { month_name: 'May', reasoning: '', recommendation: '', note: '' },
+    price_trajectory: { day_prices: [20, 20], recommendation: '' }, excluded: [],
+    destinations: [place('Surat', { warning: 'The price could fall.' }), place('Nagpur', { money: { ...money, money_left: 17000, gain: -1500 } })],
+  };
+  const item = { listing_id: 'one', region: 'Guntur', crop: 'tomato', crop_label: 'Tomato', farmer_name: 'Lakshmi', remaining_kg: 1000, price_per_kg: null };
+  open('/demand?listing=one', { role: 'broker' }, { '/market/shipments/stock': { stock: [item] }, '/market/demand/analysis/Guntur/tomato/1000': result });
+
+  const places = await screen.findAllByRole('article');
+  expect(places.map((card) => within(card).getByRole('heading', { level: 3 }).textContent)).toEqual(['Surat', 'Nagpur']);
+  expect(within(places[0]).getByText('Our suggestion')).toBeInTheDocument();
+  expect(within(places[1]).queryByText('Our suggestion')).toBeNull();
+  expect(within(places[1]).getByText('better to sell at home')).toBeInTheDocument();
+  expect(within(places[0]).getByText('The price could fall.')).toBeInTheDocument();
+  const rows = within(places[0]).getAllByRole('row').map((row) => row.textContent);
+  expect(rows).toEqual(['For the whole loadSuratAt home', 'Sale₹26,000₹20,000', 'Lost weight−₹800−₹100', 'Commission and fees−₹1,700−₹1,400', 'Truck−₹3,000–', 'Loading and unloading−₹300–', 'Money left₹20,200₹18,500']);
+});

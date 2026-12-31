@@ -22,6 +22,7 @@ from services.listing_service import ListingError, accepted_by, find_region, rem
 from services.region_service import get_distance_between
 
 MAX_DISTANCE_KM = 500          # from the document
+ROAD_FACTOR = 1.3              # road distance / straight line, an assumption
 EXPIRY_DAYS = 7                # a shipment that never leaves is cancelled
 NOT_FOUND = "This shipment was not found."
 CHANGED = "This shipment has just been changed. Please reload and try again."
@@ -144,7 +145,7 @@ async def create(data: ShipmentInput, broker: dict) -> dict:
     if distance > MAX_DISTANCE_KM:
         raise ShipmentError(f"{destination} is {distance:,.0f} km away. The limit is {MAX_DISTANCE_KM} km.")
     receiver = await _receiver(data.receiver_id, broker_id, destination) if data.receiver_id else {}
-    transport = calculate_transport_cost(distance, data.quantity_kg, data.truck_type)
+    transport = calculate_transport_cost(distance * ROAD_FACTOR, data.quantity_kg, data.truck_type)
 
     # First the stock, so the same crop can never be sent twice
     await _change_stock(listing, data.quantity_kg)

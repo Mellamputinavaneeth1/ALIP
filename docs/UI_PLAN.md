@@ -106,7 +106,7 @@ Alerts: newest first, with a mark for unread. Profile: own details, storage (bro
 ## 6. Decided while building
 
 - **Offers:** the farmer sees new offers without loading the page again. After "Accept", a window with a tick shows the total and the phone number. "Remove" asks first when offers are waiting.
-- **Markets:** a "Find a market" link starts the comparison by itself. The place that ALIP recommends is marked "Best choice today", even if a place that loses money has the same score. The cheapest truck is chosen first.
+- **Markets:** a "Find a market" link starts the comparison by itself. The place with the most money left after all costs comes first. It is marked "Our suggestion", or selling at home is, if that leaves more. The cheapest truck is chosen first.
 - **Weather:** advice is never cut off. If no rain is expected, a sentence replaces the empty chart.
 - **Leaf photos:** the date is right in Indian time, and the reasons use plain words.
 - **Login:** after the login the wanted page opens, but after "Log out" the home page.

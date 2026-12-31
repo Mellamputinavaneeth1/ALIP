@@ -107,10 +107,15 @@ async def demand_analysis(
     truck_type: Literal["small", "medium", "large"] = "medium",
     bought_at: Optional[float] = Query(None, gt=0, le=1_000, allow_inf_nan=False),
     top_n: int = Query(5, ge=1, le=10),
+    commission_percent: Optional[float] = Query(None, ge=0, le=30, allow_inf_nan=False),
+    handling_per_100kg: Optional[float] = Query(None, ge=0, le=1_000, allow_inf_nan=False),
     broker: dict = Depends(require_broker),
 ):
-    """Where to send this crop. `bought_at` is what the broker paid, in rupees per kg."""
+    """Where to send this crop. `bought_at` is what the broker paid, in rupees per kg.
+    Without a commission or handling cost, the usual values are used."""
     try:
-        return await rank_destinations(region, crop, quantity_kg, str(broker["_id"]), truck_type, bought_at, top_n)
+        return await rank_destinations(
+            region, crop, quantity_kg, str(broker["_id"]), truck_type, bought_at, top_n,
+            None if commission_percent is None else commission_percent / 100, handling_per_100kg)
     except demand_ml_service.NotSupported as error:
         raise HTTPException(status_code=400, detail=str(error)) from None
