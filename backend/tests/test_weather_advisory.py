@@ -276,6 +276,19 @@ def test_plan_never_suggests_spraying_without_a_safe_time():
     assert "wait for better weather" in plan["spray_action"]
 
 
+def test_many_places_share_one_secure_setup(monkeypatch):
+    """Preparing it for each of 20 requests made all of them too slow."""
+    used = []
+
+    class Client(httpx.AsyncClient):
+        def __init__(self, verify=True, **settings):
+            used.append(verify)
+            super().__init__(transport=httpx.MockTransport(lambda request: httpx.Response(200, json={})), **settings)
+    monkeypatch.setattr(httpx, "AsyncClient", Client)
+    for _ in range(2):
+        asyncio.run(weather_client._send(weather_client.FORECAST_URL, {}))
+    assert used == [weather_client._SECURE] * 2
+
 # ── Gemini wording ────────────────────────────────────────────────────────────
 
 SENTENCES = ["Wind is 20 km/h, so spray would drift to other fields."]

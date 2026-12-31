@@ -30,6 +30,10 @@ WEATHER_CACHE_SECONDS = 10 * 60
 PLACE_CACHE_SECONDS = 24 * 60 * 60
 MAX_CACHED = 500
 
+# Preparing this takes about 0.2 seconds and blocks the server. The market
+# comparison asks for 20 places at once, so it is prepared only once.
+_SECURE = httpx.create_ssl_context()
+
 _cache: dict[tuple, tuple[float, "Reading"]] = {}
 
 
@@ -63,7 +67,7 @@ def is_set_up() -> bool:
 
 
 async def _send(url: str, params: dict) -> httpx.Response:
-    async with httpx.AsyncClient(timeout=ATTEMPT_SECONDS) as client:
+    async with httpx.AsyncClient(timeout=ATTEMPT_SECONDS, verify=_SECURE) as client:
         return await client.get(url, params=params)
 
 

@@ -17,13 +17,12 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from google import genai
 from PIL import Image, ImageOps
 from torch import nn
 from torchvision import transforms
 from torchvision.models import efficientnet_b0
 
-from services import disease_guide
+from services import disease_guide, gemini
 from services.disease_decision import decide
 from services.weather_service import get_weather
 
@@ -35,7 +34,6 @@ INFO_PATH = DATA / "disease_model_info.json"
 
 MAX_PIXELS = 40_000_000      # a small file can unpack into a huge picture
 GEMINI_SECONDS = 8
-GEMINI_MODELS = ("gemini-3.6-flash", "gemini-3.5-flash-lite")
 
 NOT_READY = "Disease detection is not available yet, because its trained model is missing."
 UNREADABLE = "This file is not a photo that can be read."
@@ -137,32 +135,27 @@ async def _weather(location: str | None) -> dict | None:
         return None
 
 
-async def _explain(guide: dict, weather: dict | None) -> str | None:
+# Gemini said that late blight likes warm weather, which is wrong. So it may only reword our own facts.
+NOT_ALLOWED = re.compile(r"\d|spray|cide\b|chemical|medicine|antibiotic|mycin|zeb\b|copper|\b(?:warm|hot|heat|cool|cold)|temperatur|season", re.I)
+
+
+async def _explain(guide: dict) -> str | None:
     """A few extra sentences from Gemini. They never replace the advice."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key or api_key == "YOUR_GEMINI_API_KEY":
         return None
-    now = f" The weather is {weather['temperature']} °C with {weather['humidity']}% humidity." if weather else ""
-    prompt = (f"A farmer in India may have this plant problem: {guide['name']} ({guide['cause']}).{now} In at most four short "
-              "sentences of simple English, explain what it looks like and what helps it spread. Do not name any medicine, "
+    prompt = (f"A farmer in India may have this plant problem: {guide['name']} ({guide['cause']}).\n"
+              f"Signs: {' '.join(guide['signs'])}\nPrevention: {' '.join(guide['prevention'])}\n"
+              "In at most four short sentences of simple English, explain to the farmer what to look for and why the prevention helps. "
+              "Use only the facts above and add no others. Say nothing about temperature, weather or season. Do not name any medicine, "
               "dose, number, percentage or loss, and do not say that the diagnosis is certain. Plain text only.")
 
-    async def ask() -> str:
-        client = genai.Client(api_key=api_key)
-        for model in GEMINI_MODELS:
-            try:
-                reply = await client.aio.models.generate_content(model=model, contents=prompt)
-                return (reply.text or "").strip()
-            except Exception as error:
-                logger.warning("Gemini model %s failed: %s", model, type(error).__name__)
-        return ""
-
     try:
-        text = await asyncio.wait_for(ask(), GEMINI_SECONDS)
+        text = await asyncio.wait_for(gemini.ask(prompt, api_key), GEMINI_SECONDS)
     except Exception as error:
         logger.warning("No Gemini explanation: %s", type(error).__name__)
         return None
-    return text if text and len(text) < 900 and not re.search(r"\d|spray|cide\b|chemical|medicine|antibiotic|mycin|zeb\b|copper", text, re.I) else None
+    return text if text and len(text) < 900 and not NOT_ALLOWED.search(text) else None
 
 
 def _result(decision: dict) -> dict:
@@ -216,5 +209,5 @@ async def predict_disease(data: bytes, crop: str, location: str | None = None) -
 
     result = _result(decision)
     weather = await _weather(location)
-    explanation = await _explain(disease_guide.GUIDE[result["raw_class"]], weather) if decision["outcome"] == "disease" else None
+    explanation = await _explain(disease_guide.GUIDE[result["raw_class"]]) if decision["outcome"] == "disease" else None
     return {**answer, **result, "weather": weather, "explanation": explanation}

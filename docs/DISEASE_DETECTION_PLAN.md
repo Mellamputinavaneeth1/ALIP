@@ -33,7 +33,7 @@ A farmer takes a photo of one leaf and gets a **possible** disease, safe next st
 **Rules**
 
 - Every step can stop with its own message. A failure never becomes "healthy".
-- The advice never comes from Gemini. Gemini may only add a short explanation, and text with numbers or product names is rejected.
+- The advice never comes from Gemini. Gemini may only reword our own signs and prevention, and text with numbers, product names, temperatures or seasons is rejected.
 - Weather never changes the diagnosis. In one study, adding weather data gave EfficientNet-B0 no gain.
 
 **Starting limits for step 4** (our choice, to be tuned on validation photos): shorter side under 150 pixels is refused, and under 224 pixels gives a warning. (The plan first refused everything under 224, but that also refused 13 of the 15 project photos.) Sharpness and brightness only give a warning, because a smooth healthy leaf can look "blurred" to the computer.
