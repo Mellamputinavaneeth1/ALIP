@@ -14,13 +14,13 @@ Every module has code, and much of it is good. The main problems are missing lin
 | # | Module | Status | Biggest gap |
 |---|---|---|---|
 | 0 | Setup and shared parts | Done | The frontend builds with Node.js 26 |
-| 1 | Authentication | Done | Not tried with a real MongoDB database |
+| 1 | Authentication | Done | Works with a real MongoDB database (31 December 2026) |
 | 2 | Crop recommendation | Done, except sourced soil data | Soil and rainfall are unsourced estimates, so results by location are weak |
 | 3 | Disease detection | Built, model below target | 68.4% of the answers on field photos were right (target 70%), so the app gives no "likely" results and names no products |
-| 4 | Weather advisory | Done | Live weather and Gemini have not been tried with real keys |
-| 5 | Market operations | Done | Not tried with a real MongoDB database. Some limits still need agreement |
-| 6 | Notifications | Done | Not tried with a real MongoDB database or live weather |
-| 7 | Demand analysis | Done | Demand figures are estimates. Not tried with a real MongoDB database or live weather |
+| 4 | Weather advisory | Done | Works with live weather and Gemini (31 December 2026) |
+| 5 | Market operations | Done | Works with a real MongoDB database. Some limits still need agreement |
+| 6 | Notifications | Done | Works with a real MongoDB database. The regular weather alerts have not been seen with live weather |
+| 7 | Demand analysis | Done | Works with a real MongoDB database and live weather. Demand figures are estimates |
 | 8 | Final testing and report | Done, except deployment | Needs a hosting account and keys |
 
 ### Work order

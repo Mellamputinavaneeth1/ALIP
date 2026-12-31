@@ -373,7 +373,7 @@ Used in:
 
 Used to transform structured agricultural information into contextual natural-language advice.
 
-For example, the disease module can provide a disease prediction and treatment information, while Gemini can use the disease and location-specific weather context to produce more contextual guidance.
+For example, the disease module provides the disease, its signs and the prevention, and Gemini rewords them as a short explanation.
 
 Gemini is an enhancement layer, not the underlying disease-classification model.
 
@@ -616,14 +616,14 @@ The table also has products from India's official list, with a safety list. They
 
 ### Gemini AI enhancement
 
-There is also a generative AI component. When location information is available:
+There is also a generative AI component:
 
 1. The system identifies the disease using EfficientNet-B0.
 2. The system retrieves weather information for that location.
-3. Disease and weather context are sent to Gemini.
-4. Gemini generates contextual agricultural explanations and suggestions.
+3. The signs and prevention from ALIP's own advice table are sent to Gemini.
+4. Gemini rewords them as a short explanation. Text with medicines, numbers, temperatures or seasons is rejected, because in a test Gemini wrongly said that late blight likes warm weather.
 
-**Important architectural distinction:** EfficientNet-B0 identifies the disease. Gemini enhances the explanation and advice.
+**Important architectural distinction:** EfficientNet-B0 identifies the disease. Gemini only rewords the explanation. It never adds advice.
 
 ### Why is the model suitable?
 
@@ -1805,4 +1805,5 @@ Login is slow on purpose: bcrypt makes guessing passwords expensive. Weather, Ge
 
 - The full journey of Section 5.3, from crop choice to a delivered and rated shipment, as an automated test. The same journey was followed in a browser with sample data and sample weather, up to the accepted shipment.
 - Access for every address of the backend: login needed, right role needed, and only the owner's own data.
-- **Not tested:** a real MongoDB database, live weather, Gemini, a live website and use by real farmers or brokers.
+- The same journey with a real MongoDB Atlas database, live weather and Gemini on 31 December 2026, from registration to the rated shipment. A leaf check took 1.5 seconds and a market comparison 0.7 seconds.
+- **Not tested:** a live website and use by real farmers or brokers.

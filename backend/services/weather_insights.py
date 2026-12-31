@@ -13,11 +13,10 @@ import os
 import re
 import time
 
-from google import genai
+from services import gemini
 
 logger = logging.getLogger("uvicorn.error")
 
-MODELS = ("gemini-3.6-flash", "gemini-3.5-flash-lite")
 TIMEOUT_SECONDS = 4
 CACHE_SECONDS = 30 * 60
 MAX_CACHED = 200
@@ -64,17 +63,8 @@ def keeps_meaning(original: list[str], reworded) -> bool:
 
 
 async def _ask_gemini(sentences: list[str], api_key: str) -> str:
-    client = genai.Client(api_key=api_key)
-    for model in MODELS:
-        try:
-            reply = await client.aio.models.generate_content(
-                model=model, contents=PROMPT + json.dumps(sentences, ensure_ascii=False),
-                config={"response_mime_type": "application/json"},
-            )
-            return reply.text or ""
-        except Exception as error:
-            logger.warning("Gemini model %s failed: %s", model, type(error).__name__)
-    return ""
+    prompt = PROMPT + json.dumps(sentences, ensure_ascii=False)
+    return await gemini.ask(prompt, api_key, response_mime_type="application/json")
 
 
 async def reword(sentences: list[str]) -> tuple[list[str], str]:

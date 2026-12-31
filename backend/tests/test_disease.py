@@ -225,8 +225,9 @@ def test_products_that_are_not_approved_or_unclear_are_never_named():
 @pytest.mark.parametrize("text, kept", [
     ("Dark spots appear on older leaves. Wet leaves help it spread.", True),
     ("Spray mancozeb today.", False), ("Use a fungicide.", False), ("You will lose 40% of the crop.", False), ("", False),
+    ("It spreads faster in warm weather.", False), ("Take one shot of the leaf.", True),
 ])
-def test_gemini_cannot_add_medicines_or_numbers(monkeypatch, text, kept):
+def test_gemini_cannot_add_medicines_numbers_or_climate(monkeypatch, text, kept):
     import asyncio
     from types import SimpleNamespace
 
@@ -234,8 +235,8 @@ def test_gemini_cannot_add_medicines_or_numbers(monkeypatch, text, kept):
         return SimpleNamespace(text=text)
     fake = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(generate_content=generate_content)))
     monkeypatch.setenv("GEMINI_API_KEY", "test-value")
-    monkeypatch.setattr(disease_service.genai, "Client", lambda api_key: fake)
-    found = asyncio.run(disease_service._explain(disease_guide.GUIDE["tomato_early_blight"], None))
+    monkeypatch.setattr(disease_service.gemini.genai, "Client", lambda api_key: fake)
+    found = asyncio.run(disease_service._explain(disease_guide.GUIDE["tomato_early_blight"]))
     assert found == (text if kept else None)
 
 
