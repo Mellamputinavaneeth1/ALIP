@@ -1,0 +1,41 @@
+/* The farmer's listings, offers and the form for a new listing */
+
+/* ── Offers ───────────────────────────────────────────── */
+.offers { padding-bottom: 20px; }
+.offer { padding: 18px 0; border-top: 1px solid var(--line); }
+.card-head + div > div:first-child .offer { padding-top: 4px; border-top: 0; }
+.offer-message { margin-top: 12px; padding-left: 12px; border-left: 3px solid var(--line-strong); }
+.offer .muted { margin-top: 12px; }
+.offers-note { padding-top: 14px; border-top: 1px solid var(--line); }
+
+/* ── Listings (more in Market.css) ─────────────────────────────────────────── */
+.listing-soon { color: var(--sun-ink); font-weight: 650; }
+.earlier { display: grid; gap: 8px; margin-top: 8px; }
+.earlier li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; font-size: 0.9375rem; }
+
+/* ── Form ─────────────────────────────────────────────── */
+.sell-crops { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+.sell-price { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.sell-guide { display: grid; gap: 10px; padding: 14px 16px; border-radius: var(--radius-s); background: var(--accent-soft); }
+.sell-guide p + p { margin-top: 0; }
+.sell-guide .muted { font-size: 0.875rem; }
+.sell-total { margin-top: 18px; }
+.sell-more { margin-top: 4px; }
+.saved { display: grid; justify-items: center; gap: 14px; padding: 12px 0; text-align: center; }
+.saved .note { text-align: left; }
+.saved .actions { justify-content: center; }
+.saved h2 { font-size: 1.375rem; }
+
+@media (min-width: 900px) {
+  /* One line for each offer, so prices stand below each other */
+  .offer { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.35fr) auto; gap: 8px 24px; align-items: center; }
+  .offer .offer-head { margin-bottom: 0; }
+  .offer .actions { grid-column: 3; grid-row: 1; margin-top: 0; }
+  .offer .offer-message, .offer > .muted { grid-column: 1 / -1; margin: 0 0 0 56px; }
+}
+@media (max-width: 640px) {
+  .sell-crops { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .sell-crops .choice { padding: 10px 4px; font-size: 0.9375rem; }
+  .sell-price { grid-template-columns: minmax(0, 1fr); }
+  .offer .actions .btn { flex: 1; }
+}

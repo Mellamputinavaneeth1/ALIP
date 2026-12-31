@@ -9,11 +9,13 @@ export const AuthProvider = ({ children }) => {
     const saved = localStorage.getItem('user');
     return saved ? JSON.parse(saved) : null;
   });
+  const [leftByChoice, setLeftByChoice] = useState(false);
 
   const login = (userData, token) => {
     localStorage.setItem('token', token);
     localStorage.setItem('user', JSON.stringify(userData));
     setUser(userData);
+    setLeftByChoice(false);
   };
 
   const updateUser = (updates) => {
@@ -22,7 +24,7 @@ export const AuthProvider = ({ children }) => {
     setUser(updatedUser);
   };
 
-  const logout = useCallback(() => {
+  const endSession = useCallback(() => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     // Disease scans belong to this user, not to the next person on this computer
@@ -30,19 +32,24 @@ export const AuthProvider = ({ children }) => {
     setUser(null);
   }, []);
 
+  const logout = () => {
+    endSession();
+    setLeftByChoice(true);
+  };
+
   // Protected pages go back to the login page by themselves once user is null
   useEffect(() => {
     const handleExpired = () => {
       if (!localStorage.getItem('token')) return; // already handled
-      logout();
+      endSession();
       toast.error('Your session has expired. Please log in again.');
     };
     window.addEventListener(SESSION_EXPIRED, handleExpired);
     return () => window.removeEventListener(SESSION_EXPIRED, handleExpired);
-  }, [logout]);
+  }, [endSession]);
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, updateUser }}>
+    <AuthContext.Provider value={{ user, login, logout, leftByChoice, updateUser }}>
       {children}
     </AuthContext.Provider>
   );

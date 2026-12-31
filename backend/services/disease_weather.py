@@ -15,7 +15,7 @@ CROP_DISEASE_RULES = {
             "temp_min": 15, "temp_max": 25,
             "risk": "HIGH",
             "disease": "Late Blight",
-            "reason": "High humidity with cool temperature is the ideal spread condition for Phytophthora infestans.",
+            "reason": "Cool weather with very humid air is ideal for late blight to spread.",
             "action": "Get advice from an expert the same day. Stop overhead watering."
         },
         {
@@ -23,7 +23,7 @@ CROP_DISEASE_RULES = {
             "temp_min": 24, "temp_max": 32,
             "risk": "HIGH",
             "disease": "Early Blight & Septoria Leaf Spot",
-            "reason": "Warm humid conditions accelerate Alternaria and Septoria sporulation.",
+            "reason": "Warm, humid weather helps these leaf spots spread faster.",
             "action": "Remove affected lower leaves. Ask an expert which product is approved before you spray."
         },
         {
@@ -31,7 +31,7 @@ CROP_DISEASE_RULES = {
             "temp_min": 18, "temp_max": 28,
             "risk": "MEDIUM",
             "disease": "Leaf Mold",
-            "reason": "Moderate humidity favors Fulvia fulva fungal growth on leaf undersides.",
+            "reason": "Humid air helps this mould grow on the underside of the leaves.",
             "action": "Let in more air and check under the leaves. Ask an expert if it gets worse."
         },
         {
@@ -39,7 +39,7 @@ CROP_DISEASE_RULES = {
             "temp_min": 30, "temp_max": 45,
             "risk": "MEDIUM",
             "disease": "Spider Mites & Whitefly",
-            "reason": "Hot dry weather increases pest pressure on tomato.",
+            "reason": "Hot, dry weather brings more of these pests.",
             "action": "Look for mites under the leaves and rinse them off with water. Ask an expert which product is approved before you spray."
         },
     ],
@@ -49,7 +49,7 @@ CROP_DISEASE_RULES = {
             "temp_min": 10, "temp_max": 22,
             "risk": "HIGH",
             "disease": "Late Blight",
-            "reason": "Cool humid conditions are extremely favorable for Phytophthora infestans on potato.",
+            "reason": "Cool, humid weather is ideal for late blight to spread.",
             "action": "Get advice from an expert the same day. Stop overhead watering."
         },
         {
@@ -57,7 +57,7 @@ CROP_DISEASE_RULES = {
             "temp_min": 20, "temp_max": 29,
             "risk": "HIGH",
             "disease": "Early Blight",
-            "reason": "Warm humid conditions accelerate Alternaria solani spread on potato foliage.",
+            "reason": "Warm, humid weather helps early blight spread faster on the leaves.",
             "action": "Avoid overhead watering. Ask an expert which product is approved before you spray."
         },
         {
@@ -65,7 +65,7 @@ CROP_DISEASE_RULES = {
             "temp_min": 15, "temp_max": 28,
             "risk": "MEDIUM",
             "disease": "Early Blight",
-            "reason": "Moderate risk — monitor weekly. Disease pressure building.",
+            "reason": "This weather can help early blight. Check the plants every week.",
             "action": "Look for brown spots with rings. Ask an expert which product is approved before you spray."
         },
     ],
@@ -75,15 +75,15 @@ CROP_DISEASE_RULES = {
             "temp_min": 20, "temp_max": 30,
             "risk": "HIGH",
             "disease": "Common Rust & Northern Leaf Blight",
-            "reason": "Warm humid conditions promote rapid urediospore germination for Puccinia and Exserohilum.",
+            "reason": "Warm, humid weather helps these fungi spread quickly.",
             "action": "Check the lower leaves of more plants. Ask an expert which product is approved before you spray."
         },
         {
             "humidity_min": 80, "humidity_max": 100,
             "temp_min": 25, "temp_max": 35,
             "risk": "MEDIUM",
-            "disease": "Cercospora Gray Leaf Spot",
-            "reason": "High humidity + warm nights create extended leaf wetness for Cercospora zeae-maydis.",
+            "disease": "Gray Leaf Spot",
+            "reason": "Humid air and warm nights keep the leaves wet for long, which helps this fungus.",
             "action": "We found no approved product for this disease on corn. Ask an expert first."
         },
     ],
@@ -93,7 +93,7 @@ CROP_DISEASE_RULES = {
             "temp_min": 20, "temp_max": 30,
             "risk": "HIGH",
             "disease": "Bacterial Spot",
-            "reason": "High humidity with warm temperatures enables rapid Xanthomonas spread on pepper.",
+            "reason": "Warm, humid weather helps these bacteria spread quickly.",
             "action": "Avoid overhead watering and do not work among wet plants. We found no approved product for this disease on pepper."
         },
         {
@@ -101,7 +101,7 @@ CROP_DISEASE_RULES = {
             "temp_min": 24, "temp_max": 35,
             "risk": "MEDIUM",
             "disease": "Anthracnose",
-            "reason": "Warm humid weather promotes Colletotrichum fruit rot on pepper.",
+            "reason": "Warm, humid weather helps this fruit rot.",
             "action": "Remove affected fruit. Ask an expert which product is approved before you spray."
         },
     ],
@@ -126,7 +126,7 @@ def crop_disease_risk(temp: float, humidity: float, crops: list[str] | None = No
         else:
             result[crop] = {
                 "risk": "LOW", "disease_watch": None,
-                "reason": f"{temp:.0f} °C and {humidity:.0f}% humidity do not favour the diseases checked here.",
+                "reason": f"{temp:.0f} °C and {humidity:.0f}% humidity do not help the diseases checked here.",
                 "action": "Keep checking the plants regularly.", "confirmed": False,
             }
     return result
@@ -161,11 +161,21 @@ _CARE = (
 )
 
 
+def _day(date: datetime.date) -> str:
+    """Written as in the app: Thu, 31 Dec."""
+    return f"{date:%a}, {date.day} {date:%b}"
+
+
+def _clock(time: datetime.datetime) -> str:
+    """Written as in the app: 5:30 am."""
+    return f"{time:%I:%M %p}".lstrip("0").lower()
+
+
 def _window_text(window: dict) -> str:
     if not window["available"]:
         return "No safe spraying time is forecast for the next 48 hours, so wait for better weather."
     start, end = (datetime.datetime.fromisoformat(window[key]) for key in ("start", "end"))
-    return f"Next safe spraying time: {start:%d %b, %H:%M} to {end:%H:%M}."
+    return f"Next safe spraying time: {_day(start)}, {_clock(start)} to {_clock(end)}."
 
 
 def action_plans(scans: list[dict], temp: float, humidity: float, days: list[dict], window: dict) -> list[dict]:
@@ -179,7 +189,8 @@ def action_plans(scans: list[dict], temp: float, humidity: float, days: list[dic
             care for care in _CARE if not care[0] or any(word in text for word in care[0])
         )
         if rain_day:
-            reason = (f"{rain_day['rainfall']} mm of rain is forecast for {rain_day['date']}. "
+            date = _day(datetime.date.fromisoformat(rain_day["date"]))
+            reason = (f"{rain_day['rainfall']} mm of rain is forecast for {date}. "
                       "Rain and wet leaves can spread the disease.")
         elif humidity > 75:
             reason = f"Humidity of {humidity:.0f}% keeps leaves wet, which can help the disease spread."

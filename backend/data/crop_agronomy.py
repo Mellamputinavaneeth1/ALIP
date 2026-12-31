@@ -2,6 +2,11 @@
 ALIP — Crop Agronomy Data
 Static reference data for all 22 crops in the Crop_recommendation.csv dataset.
 Based on ICAR, APEDA, and Government of India agricultural guidelines.
+
+msp_per_qtl is the minimum support price in rupees per quintal, or "Market-linked" for
+crops without one. Kharif crops: 2026-27 season, chickpea and lentil: 2027-28 marketing
+season (both ddnews.gov.in), jute: 2026-27 (tribuneindia.com). Prices are set every year,
+so update them together with SUPPORT_PRICE in market_info.py.
 """
 
 CROP_AGRONOMY = {
@@ -16,7 +21,7 @@ CROP_AGRONOMY = {
         "yield_qtl_per_acre": "20–25 qtl/acre",
         "soil_types": ["Alluvial", "Clay Loam", "Black"],
         "market_demand": "Very High",
-        "msp_per_qtl": 2183,
+        "msp_per_qtl": 2441,
         "tips": "Transplant method gives best yield. Maintain 2–3 cm standing water during vegetative stage. Use paddy variety suited to your district.",
         "ideal_temp": "20–35°C",
         "ideal_ph": "5.5–6.5",
@@ -33,7 +38,7 @@ CROP_AGRONOMY = {
         "yield_qtl_per_acre": "25–35 qtl/acre",
         "soil_types": ["Loam", "Sandy Loam", "Alluvial"],
         "market_demand": "High",
-        "msp_per_qtl": 1962,
+        "msp_per_qtl": 2410,
         "tips": "Excellent for intercropping with pulses. Avoid waterlogging. Requires good drainage.",
         "ideal_temp": "21–30°C",
         "ideal_ph": "5.8–7.0",
@@ -50,7 +55,7 @@ CROP_AGRONOMY = {
         "yield_qtl_per_acre": "8–12 qtl/acre",
         "soil_types": ["Sandy Loam", "Loam", "Black"],
         "market_demand": "High",
-        "msp_per_qtl": 5440,
+        "msp_per_qtl": 5958,
         "tips": "Fix atmospheric nitrogen — reduces fertilizer cost. Ideal for dry, cool climate. Avoid excessive moisture.",
         "ideal_temp": "15–29°C",
         "ideal_ph": "6.0–8.0",
@@ -67,7 +72,7 @@ CROP_AGRONOMY = {
         "yield_qtl_per_acre": "6–10 qtl/acre",
         "soil_types": ["Sandy Loam", "Loam"],
         "market_demand": "Medium",
-        "msp_per_qtl": 6000,
+        "msp_per_qtl": "Market-linked",
         "tips": "Warm, moist climate needed. Avoid frost. Good for hilly terrains.",
         "ideal_temp": "18–30°C",
         "ideal_ph": "6.0–7.0",
@@ -84,7 +89,7 @@ CROP_AGRONOMY = {
         "yield_qtl_per_acre": "6–9 qtl/acre",
         "soil_types": ["Sandy Loam", "Loam", "Red"],
         "market_demand": "High",
-        "msp_per_qtl": 7000,
+        "msp_per_qtl": 8450,
         "tips": "Drought-resistant. Fixes nitrogen. Great for mixed cropping systems. Deep taproot system.",
         "ideal_temp": "18–38°C",
         "ideal_ph": "5.0–7.0",
@@ -101,7 +106,7 @@ CROP_AGRONOMY = {
         "yield_qtl_per_acre": "3–5 qtl/acre",
         "soil_types": ["Sandy", "Sandy Loam", "Desert"],
         "market_demand": "Medium",
-        "msp_per_qtl": 7000,
+        "msp_per_qtl": "Market-linked",
         "tips": "Highly drought-tolerant. Best choice for arid and semi-arid zones like Rajasthan.",
         "ideal_temp": "25–35°C",
         "ideal_ph": "7.0–8.5",
@@ -118,7 +123,7 @@ CROP_AGRONOMY = {
         "yield_qtl_per_acre": "4–6 qtl/acre",
         "soil_types": ["Sandy Loam", "Loam"],
         "market_demand": "High",
-        "msp_per_qtl": 8558,
+        "msp_per_qtl": 8780,
         "tips": "Short-duration crop. Ideal for crop rotation. Improves soil fertility.",
         "ideal_temp": "25–35°C",
         "ideal_ph": "6.2–7.2",
@@ -135,7 +140,7 @@ CROP_AGRONOMY = {
         "yield_qtl_per_acre": "3–6 qtl/acre",
         "soil_types": ["Clay Loam", "Sandy Loam"],
         "market_demand": "High",
-        "msp_per_qtl": 7400,
+        "msp_per_qtl": 8200,
         "tips": "Avoid waterlogging. Good protein source crop. Used heavily in South Indian cuisine.",
         "ideal_temp": "25–35°C",
         "ideal_ph": "6.0–7.5",
@@ -152,7 +157,7 @@ CROP_AGRONOMY = {
         "yield_qtl_per_acre": "6–8 qtl/acre",
         "soil_types": ["Loam", "Sandy Loam"],
         "market_demand": "Medium",
-        "msp_per_qtl": 6000,
+        "msp_per_qtl": 7390,
         "tips": "Cool, dry weather crop. Very suited to Rabi season. High protein content increases market value.",
         "ideal_temp": "18–30°C",
         "ideal_ph": "6.0–8.0",
@@ -339,7 +344,7 @@ CROP_AGRONOMY = {
         "yield_qtl_per_acre": "8–15 qtl/acre",
         "soil_types": ["Black", "Alluvial", "Red Loam"],
         "market_demand": "Very High",
-        "msp_per_qtl": 6620,
+        "msp_per_qtl": 8267,
         "tips": "Cash crop with strong MSP support. Requires deep, well-drained black soil. IPM recommended for pest control.",
         "ideal_temp": "21–35°C",
         "ideal_ph": "6.0–8.0",
@@ -356,7 +361,7 @@ CROP_AGRONOMY = {
         "yield_qtl_per_acre": "10–15 qtl/acre",
         "soil_types": ["Alluvial", "Loam"],
         "market_demand": "Medium",
-        "msp_per_qtl": 5050,
+        "msp_per_qtl": 5925,
         "tips": "Natural fiber crop. Requires flooding conditions for retting. Primarily grown in West Bengal, Bihar, Assam.",
         "ideal_temp": "25–35°C",
         "ideal_ph": "6.0–7.5",

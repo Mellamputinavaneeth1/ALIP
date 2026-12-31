@@ -12,6 +12,7 @@ from typing import List, Optional
 
 from pymongo.errors import PyMongoError
 
+from config.clock import as_utc, utc_now
 from config.database import disease_scans_collection
 
 logger = logging.getLogger("uvicorn.error")
@@ -24,6 +25,13 @@ def _place(location: Optional[str]) -> str:
     """City part of a location. Empty means every location."""
     place = (location or "").split(",")[0].strip().lower()
     return "" if place == "all" else place
+
+
+def _with_time_zone(scan: dict) -> dict:
+    """Older scans have a UTC time without a time zone, so an app would show the wrong day."""
+    if not scan.get("created_at"):
+        return scan
+    return {**scan, "created_at": as_utc(datetime.datetime.fromisoformat(scan["created_at"])).isoformat()}
 
 
 async def save(scan: dict) -> None:
@@ -47,25 +55,25 @@ async def find_active(user_id: str, location: Optional[str] = None, limit: int =
         scans = []
         async for scan in cursor:
             scan.pop("_id", None)
-            scans.append(scan)
+            scans.append(_with_time_zone(scan))
         return scans
     except PyMongoError as error:
         logger.warning("Reading disease scans from memory: %s", error)
 
     return [
-        scan for scan in _in_memory
+        _with_time_zone(scan) for scan in _in_memory
         if scan["user_id"] == user_id and scan["active"] and place in scan["location"].lower()
     ][:limit]
 
 
 async def resolve(user_id: str, scan_id: str) -> bool:
     """Mark a scan as treated. False if this user has no such scan."""
-    return await _change(user_id, scan_id, {"active": False, "resolved_at": datetime.datetime.utcnow().isoformat()})
+    return await _change(user_id, scan_id, {"active": False, "resolved_at": utc_now().isoformat()})
 
 
 async def add_feedback(user_id: str, scan_id: str, answer: str) -> bool:
     """What the farmer thinks of the result. Useful for checks, but not a proven diagnosis."""
-    return await _change(user_id, scan_id, {"feedback": answer, "feedback_at": datetime.datetime.utcnow().isoformat()})
+    return await _change(user_id, scan_id, {"feedback": answer, "feedback_at": utc_now().isoformat()})
 
 
 async def _change(user_id: str, scan_id: str, changes: dict) -> bool:

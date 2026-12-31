@@ -1,14 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Activity, AlertTriangle, Beaker, Camera, Clock, Eye, Leaf, MapPin, Phone, Shield, Upload } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import {
+  Beaker, Camera, Check, CircleHelp, Clock, CloudSun, Eye, Image as Picture, Leaf, ListChecks, MessageCircleQuestion, Phone,
+  RotateCcw, ShieldCheck, TriangleAlert,
+} from 'lucide-react';
 import toast from 'react-hot-toast';
 import { predictDisease, rateDiseaseScan } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import AnimatedBackground from '../components/AnimatedBackground';
+import { CropPicture } from '../components/Market';
+import { Badge, Card, Choices, Note, Page, Tick } from '../components/ui';
 import './DiseaseDetection.css';
 
 const MAX_BYTES = 10 * 1024 * 1024;
-const CROPS = [['tomato', '🍅 Tomato'], ['potato', '🥔 Potato'], ['corn', '🌽 Corn'], ['pepper', '🫑 Bell pepper']];
+const CROPS = [['tomato', 'Tomato'], ['potato', 'Potato'], ['corn', 'Corn'], ['pepper', 'Bell pepper']];
 const TIPS = [
   'One leaf that fills most of the picture',
   'Daylight, without strong glare',
@@ -22,53 +26,38 @@ const HELPLINE = { name: 'Kisan Call Centre', number: '1800-180-1551', hours: '6
 
 const cropLabel = (crop) => CROPS.find(([id]) => id === crop)?.[1] || crop;
 
-function List({ items, mark }) {
+/** Numbered steps, signs to look for or ticks. */
+function List({ items, sign: Sign }) {
   return (
-    <ul className="dd-checklist">
-      {items.map((item, index) => (
-        <li className="dd-check-item" key={item}>
-          <div className="dd-check-icon dd-check-green">{mark || index + 1}</div>
-          {item}
-        </li>
-      ))}
+    <ul className="ticks">
+      {items.map((item, index) => <li key={item}>{Sign ? <Sign size={20} aria-hidden="true" /> : <b>{index + 1}</b>}<span>{item}</span></li>)}
     </ul>
-  );
-}
-
-function Card({ icon: Icon, title, children }) {
-  return (
-    <section className="dd-card dd-fade-up">
-      <h2 className="dd-card-title"><Icon size={14} /> {title}</h2>
-      {children}
-    </section>
   );
 }
 
 function Call({ line, note }) {
   return (
-    <div>
-      <a className="dd-call" href={`tel:${line.number.replace(/\D/g, '')}`}><Phone size={16} /> {line.name}: {line.number}</a>
-      <p className="dd-plain">{line.hours}. {note}</p>
+    <div className="dd-call">
+      <a className="btn btn-call" href={`tel:${line.number.replace(/\D/g, '')}`}><Phone size={20} aria-hidden="true" /> {line.name}: {line.number}</a>
+      <p className="muted">{line.hours}. {note}</p>
     </div>
   );
 }
 
-function PhotoHints({ problems }) {
-  return problems.length > 0 && <p className="dd-plain">{problems.map((problem) => PROBLEMS[problem]).join(' ')}</p>;
-}
+const PhotoHints = ({ problems }) => problems.length > 0 && <p className="muted">{problems.map((problem) => PROBLEMS[problem]).join(' ')}</p>;
 
-function Expert({ line, sick }) {
+function Expert({ line, sick, index }) {
   return (
-    <Card icon={Phone} title="Ask a person">
+    <Card icon={Phone} title="Ask a person" index={index}>
       <Call line={line} note={sick
         ? 'Tell them the crop, its age, what you see, how many plants are affected and what you have sprayed.'
         : 'Call if the plant looks ill.'} />
-      <p className="dd-plain">You can also take a fresh leaf to your Krishi Vigyan Kendra or agriculture officer.</p>
+      <p>You can also take a fresh leaf to your Krishi Vigyan Kendra or agriculture officer.</p>
     </Card>
   );
 }
 
-function Feedback({ scanId }) {
+function Feedback({ scanId, index }) {
   const [sent, setSent] = useState(false);
   const send = async (answer) => {
     try {
@@ -79,11 +68,11 @@ function Feedback({ scanId }) {
     }
   };
   return (
-    <Card icon={Activity} title="Was this right?">
-      {sent ? <p className="dd-plain" role="status">Thank you. Your answer was saved.</p> : (
-        <div className="dd-row">
+    <Card icon={MessageCircleQuestion} title="Was this right?" index={index}>
+      {sent ? <p role="status">Thank you. Your answer was saved.</p> : (
+        <div className="actions dd-answers">
           {[['yes', 'Yes'], ['no', 'No'], ['unknown', "I don't know"]].map(([answer, label]) => (
-            <button type="button" key={answer} className="dd-photo-button" onClick={() => send(answer)}>{label}</button>
+            <button type="button" key={answer} className="btn" onClick={() => send(answer)}>{label}</button>
           ))}
         </div>
       )}
@@ -91,24 +80,22 @@ function Feedback({ scanId }) {
   );
 }
 
-function Treatment({ result }) {
+function Treatment({ result, index }) {
   return (
-    <Card icon={Beaker} title="Treatment">
-      <p className="dd-plain">{result.treatment}</p>
+    <Card icon={Beaker} title="Treatment" index={index}>
+      <p>{result.treatment}</p>
       {result.products.length > 0 && (
         <>
           <ul className="dd-products">
             {result.products.map((product) => (
-              <li key={product.name}>
-                <strong>{product.name}</strong> <a href={product.url} target="_blank" rel="noreferrer">list, page {product.page}</a>
-              </li>
+              <li key={product.name}><strong>{product.name}</strong> <a href={product.url} target="_blank" rel="noreferrer">list, page {product.page}</a></li>
             ))}
           </ul>
-          <p className="dd-plain">
+          <p className="muted">
             From the list of {result.list_date}. Approvals can change. The label on the pack decides, also for the amount and
             the waiting time before harvest.
           </p>
-          <h3 className="dd-subtitle"><AlertTriangle size={16} /> Before you use any chemical</h3>
+          <h3 className="dd-subtitle"><TriangleAlert size={20} aria-hidden="true" /> Before you use any chemical</h3>
           <List items={result.safety} />
           <Call line={result.poison_line} note="For poisoning. Go to a hospital first." />
         </>
@@ -117,7 +104,7 @@ function Treatment({ result }) {
   );
 }
 
-function Diagnosis({ result, onWeather }) {
+function Diagnosis({ result }) {
   const sick = result.outcome === 'disease';
   const likely = result.certainty === 'likely';
   const name = result.disease.split(' - ')[1];
@@ -127,48 +114,50 @@ function Diagnosis({ result, onWeather }) {
 
   return (
     <>
-      <Card icon={Activity} title={cropLabel(result.crop.toLowerCase())}>
-        <div className="dd-headline">{headline}</div>
-        {sick && result.urgency_text && <p className={`dd-urgency ${result.urgency === 'today' ? 'dd-urgent' : ''}`}><Clock size={16} /> {result.urgency_text}</p>}
-        {!sick && !likely && <p className="dd-plain">The computer is not very sure about this photo.</p>}
-        {result.note && <p className="dd-plain">{result.note}</p>}
+      <section className={sick ? 'card rise dd-result dd-sick' : 'card rise dd-result'} aria-live="polite">
+        <Badge>{cropLabel(result.crop.toLowerCase())}</Badge>
+        <div className="dd-headline">{!sick && <Tick />}<h2>{headline}</h2></div>
+        {sick && result.urgency_text && (
+          <p className={result.urgency === 'today' ? 'dd-urgency dd-today' : 'dd-urgency'}><Clock size={20} aria-hidden="true" /> {result.urgency_text}</p>
+        )}
+        {!sick && !likely && <p>The computer is not very sure about this photo.</p>}
+        {result.note && <p>{result.note}</p>}
         <PhotoHints problems={result.photo_problems} />
-        {result.explanation && <p className="dd-plain">{result.explanation} <em>(Written by Gemini)</em></p>}
-      </Card>
+        {result.explanation && <p>{result.explanation} <span className="muted">(Written by Gemini)</span></p>}
+      </section>
 
-      <div className="dd-notice" role="note">
-        <AlertTriangle size={18} />
-        <span>
+      <Note tone="warn" title="A photo cannot prove a disease">
+        <p>
           {result.disclaimer}
           {result.field_tested && tested && ` In our test with field photos, ${tested.right} of ${tested.photos} answers like this were right.`}
           {!result.field_tested && ' This result was not tested on field photos.'}
-        </span>
-      </div>
+        </p>
+      </Note>
 
       {sick && (
-        <Card icon={Eye} title="Check these signs">
-          <List items={result.signs} mark="?" />
+        <Card icon={Eye} title="Check these signs" index={1}>
+          <List items={result.signs} sign={CircleHelp} />
           {result.alternatives.map((other) => (
             <div key={other.disease}>
               <h3 className="dd-subtitle">{other.signs.length ? `It could also be ${other.disease.split(' - ')[1]}` : 'The leaf could also be healthy'}</h3>
-              <List items={other.signs} mark="?" />
+              <List items={other.signs} sign={CircleHelp} />
             </div>
           ))}
-          {result.late_blight_possible && <p className="dd-urgency dd-urgent">Late blight spreads fast. If these signs fit, ask an expert today.</p>}
+          {result.late_blight_possible && <p className="dd-urgency dd-today"><TriangleAlert size={20} aria-hidden="true" /> Late blight spreads fast. If these signs fit, ask an expert today.</p>}
         </Card>
       )}
 
-      <Card icon={Clock} title={sick ? 'What to do now' : 'What to do next'}><List items={result.actions} /></Card>
-      {sick && <Treatment result={result} />}
-      <Card icon={Shield} title="How to prevent it"><List items={result.prevention} mark="✓" /></Card>
-      <Expert line={result.helpline} sick={sick} />
+      <Card icon={ListChecks} title={sick ? 'What to do now' : 'What to do next'} index={2}><List items={result.actions} /></Card>
+      {sick && <Treatment result={result} index={3} />}
+      <Card icon={ShieldCheck} title="How to prevent it" index={4}><List items={result.prevention} sign={Check} /></Card>
+      <Expert line={result.helpline} sick={sick} index={5} />
       {sick && (
-        <Card icon={MapPin} title="Weather">
-          <p className="dd-plain">This result is now on your weather page, together with the next dry hours.</p>
-          <button type="button" className="dd-weather-banner-btn" onClick={onWeather}>Open weather page →</button>
+        <Card icon={CloudSun} title="The weather for this disease" index={6}>
+          <p>This result is now on your weather page, together with the next dry hours.</p>
+          <div className="actions"><Link className="btn" to="/weather">Open the weather page</Link></div>
         </Card>
       )}
-      <Feedback scanId={result.scan_id} />
+      <Feedback scanId={result.scan_id} index={7} />
     </>
   );
 }
@@ -176,12 +165,13 @@ function Diagnosis({ result, onWeather }) {
 function NoAnswer({ result }) {
   return (
     <>
-      <Card icon={AlertTriangle} title="No answer">
-        <div className="dd-headline">{result.message}</div>
+      <section className="card rise dd-result" aria-live="polite">
+        <Badge>No answer</Badge>
+        <div className="dd-headline"><h2>{result.message}</h2></div>
         <PhotoHints problems={result.photo_problems} />
-      </Card>
-      {result.outcome === 'unclear' && <Card icon={Camera} title="For a better photo"><List items={TIPS} mark="✓" /></Card>}
-      <Expert line={result.helpline} />
+      </section>
+      {result.outcome === 'unclear' && <Card icon={Camera} title="For a better photo" index={1}><List items={TIPS} sign={Check} /></Card>}
+      <Expert line={result.helpline} index={2} />
     </>
   );
 }
@@ -189,17 +179,13 @@ function NoAnswer({ result }) {
 function Failure({ message }) {
   return (
     <>
-      <Card icon={AlertTriangle} title="Something went wrong">
-        <div className="dd-headline">The check did not work</div>
-        <p className="dd-plain">{message}</p>
-      </Card>
-      <Expert line={HELPLINE} />
+      <Note tone="bad" title="The check did not work" role="alert"><p>{message}</p></Note>
+      <Expert line={HELPLINE} index={1} />
     </>
   );
 }
 
 export default function DiseaseDetection() {
-  const navigate = useNavigate();
   const { user } = useAuth();
   const place = (user?.location || '').trim();
   const [crop, setCrop] = useState('');
@@ -247,67 +233,68 @@ export default function DiseaseDetection() {
   const back = (keepPhoto) => { setResult(null); setFailure(''); if (!keepPhoto) setImage(null); };
   const keep = Boolean(failure) || result?.outcome === 'wrong_crop';
 
-  return (
-    <div className="dd-page">
-      <AnimatedBackground diseaseDetected={result?.outcome === 'disease'} />
-      <header className="dd-header">
-        <button type="button" className="dd-header-back" onClick={() => navigate('/farmer')}>← Back</button>
-        <h1 className="dd-header-title">Disease Detection</h1>
-      </header>
-
-      {result || failure ? (
-        <div className="dd-dashboard">
-          <aside className="dd-sidebar">
-            {preview && <img src={preview} alt="The leaf you checked" className="dd-sidebar-img" />}
-            {result?.weather && (
-              <div>
-                <p className="dd-sidebar-label">Weather in {result.weather.location}</p>
-                <span className="dd-weather-chip">🌡️ {result.weather.temperature}°C</span>{' '}
-                <span className="dd-weather-chip">💧 {result.weather.humidity}%</span>
-              </div>
-            )}
-            <button type="button" className="dd-analyze-btn" onClick={() => back(keep)}>{keep ? 'Try again' : 'Check another leaf'}</button>
+  if (result || failure) {
+    return (
+      <Page title="Check a leaf">
+        <div className="dd-columns">
+          <aside className="card dd-side">
+            {preview && <img src={preview} alt="The leaf you checked" />}
+            <div>
+              {result?.weather && <p className="muted">{result.weather.location}: {Math.round(result.weather.temperature)}°, humidity {result.weather.humidity}%</p>}
+              <button type="button" className="btn btn-main btn-wide" onClick={() => back(keep)}>
+                <RotateCcw size={20} aria-hidden="true" /> {keep ? 'Try again' : 'Check another leaf'}
+              </button>
+            </div>
           </aside>
-          <main className="dd-content">
+          <div className="stack">
             {failure && <Failure message={failure} />}
-            {result && (result.message ? <NoAnswer result={result} /> : <Diagnosis result={result} onWeather={() => navigate('/weather')} />)}
-          </main>
-        </div>
-      ) : (
-        <div className="dd-upload-wrap">
-          <div className="dd-upload-card">
-            <h2 className="dd-upload-title">Check a leaf</h2>
-            <p className="dd-upload-sub">1. Which crop is it?</p>
-            <div className="dd-row" role="group" aria-label="Crop">
-              {CROPS.map(([id, label]) => (
-                <button type="button" key={id} aria-pressed={crop === id} onClick={() => setCrop(id)}
-                  className={`dd-photo-button ${crop === id ? 'dd-chosen' : ''}`}>{label}</button>
-              ))}
-            </div>
-            <p className="dd-upload-sub dd-step">2. Take a photo of one leaf</p>
-            <div className="dd-upload-box">
-              {preview
-                ? <img src={preview} alt="Chosen leaf" className="dd-upload-preview" />
-                : <div className="dd-upload-icon"><Leaf size={36} strokeWidth={1.5} /></div>}
-              <div className="dd-row">
-                <label className="dd-photo-button">
-                  <Camera size={16} /> Take a photo
-                  <input type="file" accept="image/*" capture="environment" onChange={choose} />
-                </label>
-                <label className="dd-photo-button">
-                  <Upload size={16} /> Choose a photo
-                  <input type="file" accept="image/*" onChange={choose} />
-                </label>
-              </div>
-            </div>
-            <ul className="dd-tips">{TIPS.map((tip) => <li key={tip}>{tip}</li>)}</ul>
-            <button type="button" className="dd-analyze-btn" onClick={analyze} disabled={!image || !crop || loading}>
-              {loading ? 'Checking…' : 'Check this leaf'}
-            </button>
-            <p className="dd-upload-hint">Your photo is used for this check and is not stored.</p>
+            {result && (result.message ? <NoAnswer result={result} /> : <Diagnosis result={result} />)}
           </div>
         </div>
-      )}
-    </div>
+      </Page>
+    );
+  }
+
+  return (
+    <Page title="Check a leaf" intro="Take a photo of a sick leaf. ALIP tells you what it may be and what to do." narrow>
+      <div className="stack">
+        <Card title="1. Which crop is it?">
+          <Choices
+            label="Crop" className="dd-crops" value={crop} onChange={setCrop} disabled={loading}
+            items={CROPS.map(([id, label]) => ({ id, label, picture: <CropPicture crop={id} /> }))}
+          />
+        </Card>
+
+        <Card title="2. Take a photo of one leaf" index={1}>
+          <div className={loading ? 'dd-photo dd-scanning' : 'dd-photo'}>
+            {preview
+              ? <img src={preview} alt="The leaf you chose" />
+              : <Leaf size={72} strokeWidth={1.25} aria-hidden="true" />}
+          </div>
+          {loading ? <p className="dd-status" role="status">Checking the leaf…</p> : (
+            <div className="actions dd-photo-buttons">
+              <label className={image ? 'btn btn-file' : 'btn btn-main btn-file'}>
+                <Camera size={20} aria-hidden="true" /> {image ? 'New photo' : 'Take a photo'}
+                <input type="file" accept="image/*" capture="environment" onChange={choose} />
+              </label>
+              <label className="btn btn-file">
+                <Picture size={20} aria-hidden="true" /> Choose from phone
+                <input type="file" accept="image/*" onChange={choose} />
+              </label>
+            </div>
+          )}
+          {!image && <div className="dd-tips"><List items={TIPS} sign={Check} /></div>}
+        </Card>
+
+        <div>
+          <button type="button" className="btn btn-main btn-big btn-wide" onClick={analyze} disabled={!image || !crop || loading}>
+            {loading ? 'Checking…' : 'Check this leaf'}
+          </button>
+          <p className="muted small dd-privacy">
+            {!crop ? 'First choose the crop. ' : !image ? 'Now add a photo. ' : ''}Your photo is used for this check and is not stored.
+          </p>
+        </div>
+      </div>
+    </Page>
   );
 }

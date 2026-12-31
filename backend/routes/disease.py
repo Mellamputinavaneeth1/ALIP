@@ -1,10 +1,10 @@
-import datetime
 import uuid
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 
+from config.clock import utc_now
 from middleware.auth_middleware import require_farmer
 from services import disease_scan_store
 from services.disease_service import predict_disease
@@ -46,7 +46,7 @@ async def detect_disease(
             "status": "diseased" if result["outcome"] == "disease" else "healthy",
             "certainty": result["certainty"],
             "model_version": result["model_version"],
-            "created_at": datetime.datetime.utcnow().isoformat(),
+            "created_at": utc_now().isoformat(),
             "active": result["outcome"] == "disease",  # active scans appear on the weather page
         })
     return result

@@ -1,222 +1,248 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import { ChevronDown, Handshake, Send, ShoppingBasket, SlidersHorizontal, TrendingUp } from 'lucide-react';
+import { cancelInterest, getErrorMessage, getMarketListings, getMyRequests, sendInterest } from '../services/api';
 import {
-  cancelInterest, getErrorMessage, getMarketListings, getMyRequests, sendInterest,
-} from '../services/api';
-import {
-  CropOptions, ListingFacts, MarketPage, RegionOptions, StatusBadge,
-  day, kg, pricePerKg, requestLabel, useMarketLists,
+  CallButton, CropOptions, CropPicture, RegionOptions, RequestBadge, count, enteredAs, kg, placeName, pricePerKg, rupees, shortDay, statedBy, useMarketLists,
 } from '../components/Market';
+import { Card, Dialog, Empty, Field, Loaded, Page, Pager, SkeletonCards, Tabs } from '../components/ui';
+import useLoad from '../components/useLoad';
+import { useOnAlert } from '../context/NotificationContext';
+import './Buy.css';
 
 const NO_FILTERS = { crop: '', state: '', region: '', min_price: '', max_price: '', sort: 'newest' };
 
-function RequestForm({ listing, busy, onSend, onCancel }) {
+const stillOpen = (listing) => listing.status === 'available' && listing.has_owner;
+const dealRunning = (listing) => listing.my_interest?.status === 'accepted' && listing.status === 'reserved' && !listing.shipped_kg;
+const toSend = (listing) => (listing.my_interest?.status === 'accepted' ? listing.quantity_kg - listing.shipped_kg : 0);
+
+function RequestForm({ listing, onClose, onDone }) {
   const [offer, setOffer] = useState('');
   const [message, setMessage] = useState('');
+  const [sending, setSending] = useState(false);
+  const price = Number(offer) || listing.price_per_kg;
+
+  const send = async (event) => {
+    event.preventDefault();
+    setSending(true);
+    try {
+      await sendInterest(listing.id, { offer_price_per_kg: offer, message });
+      onDone('Your request is sent. The farmer will decide.');
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Your request could not be sent. Please try again.'));
+      setSending(false);
+    }
+  };
+
   return (
-    <form className="mk-request" onSubmit={(event) => {
-      event.preventDefault();
-      onSend({ offer_price_per_kg: offer, message });
-    }}>
-      <label className="mk-field">
-        Your price per kg (₹)
-        <input type="number" min="0" step="any" value={offer} onChange={(e) => setOffer(e.target.value)}
-          placeholder={`Empty = ${listing.price_per_kg}`} />
-      </label>
-      <label className="mk-field">
-        Message
-        <input maxLength={300} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Optional" />
-      </label>
-      <div className="mk-actions">
-        <button className="mk-btn mk-btn-broker" disabled={busy}>Send request</button>
-        <button type="button" className="mk-btn" onClick={onCancel}>Close</button>
+    <Dialog title={`Ask for ${kg(listing.quantity_kg)} of ${listing.crop_label}`} onClose={onClose}>
+      <form className="form" onSubmit={send}>
+        <p>{listing.farmer_name} in {placeName(listing.region, listing.state)} asks <strong>{pricePerKg(listing.price_per_kg)}</strong>.</p>
+        <Field label="Your price per kg in ₹" hint={`Leave it empty to accept ${pricePerKg(listing.price_per_kg)}.`}>
+          <input type="number" inputMode="decimal" min="0.01" step="any" value={offer} onChange={(event) => setOffer(event.target.value)} />
+        </Field>
+        <Field label="Message (optional)" hint="For example when you can collect the crop.">
+          <input maxLength={300} value={message} onChange={(event) => setMessage(event.target.value)} />
+        </Field>
+        <p className="total number"><span>{kg(listing.quantity_kg)} at {pricePerKg(price)}</span><strong>{rupees(price * listing.quantity_kg)}</strong></p>
+        <button className="btn btn-main btn-big" disabled={sending}><Send size={20} aria-hidden="true" /> {sending ? 'Sending…' : 'Send the request'}</button>
+        <p className="muted small">After a deal you and the farmer see each other's phone number.</p>
+      </form>
+    </Dialog>
+  );
+}
+
+/** One line on a computer, so amounts and prices stand below each other. A small block on a phone. */
+function OpenListing({ listing, busy, onAsk, onCancel }) {
+  const mine = listing.my_interest;
+  const stated = statedBy(listing);
+  return (
+    <li className="buy-row">
+      <div className="buy-crop">
+        <span className="row-icon"><CropPicture crop={listing.crop} /></span>
+        <div className="row-main"><h3>{listing.crop_label}</h3><span>{listing.farmer_name}</span></div>
       </div>
-    </form>
+      <p className="buy-place">{listing.region}<small>{listing.state}</small></p>
+      <p className="buy-amount number"><strong>{kg(listing.quantity_kg)}</strong>{enteredAs(listing) && <small>{enteredAs(listing)}</small>}</p>
+      <p className="buy-price number"><strong>{pricePerKg(listing.price_per_kg)}</strong><small>{rupees(listing.price_per_kg * 100)} per quintal</small></p>
+      <p className="buy-more">{stated && <span>{stated}</span>}<small>Listed on {shortDay(listing.created_at)}</small>{listing.expires_at && <small>Ends on {shortDay(listing.expires_at)}</small>}</p>
+      <div className="buy-action">
+        {mine && <RequestBadge status={mine.status} open={stillOpen(listing)} />}
+        {!listing.has_owner && <small>An older listing. Nobody can answer requests.</small>}
+        {stillOpen(listing) && mine?.status !== 'pending' && <button type="button" className={mine ? 'btn' : 'btn btn-main'} disabled={busy} onClick={onAsk}>{mine ? 'New request' : 'Send a request'}</button>}
+        {mine?.status === 'pending' && <button type="button" className="btn" disabled={busy} onClick={onCancel}>Cancel request</button>}
+      </div>
+    </li>
+  );
+}
+
+function OpenListings({ filters, page, lists, busy, onFilter, onPage, onAsk, onCancel, from }) {
+  const [more, setMore] = useState(false);
+  const used = ['state', 'region', 'min_price', 'max_price'].filter((name) => filters[name] !== '').length;
+  const field = (name) => ({ value: filters[name], onChange: (event) => onFilter({ [name]: event.target.value, ...(name === 'state' && { region: '' }) }) });
+  const states = [...new Set(Object.values(lists.states))].sort();
+  const regions = Object.fromEntries(Object.entries(lists.states).filter(([, state]) => !filters.state || state === filters.state));
+  return (
+    <>
+      <Card className="buy-filters">
+        <Field label="Crop"><select {...field('crop')}><option value="">All crops</option><CropOptions {...lists} /></select></Field>
+        <Field label="Order">
+          <select {...field('sort')}>
+            <option value="newest">Newest first</option>
+            <option value="price_low">Lowest price</option>
+            <option value="price_high">Highest price</option>
+            <option value="quantity">Largest quantity</option>
+          </select>
+        </Field>
+        <button type="button" className="btn buy-toggle" aria-expanded={more} onClick={() => setMore(!more)}>
+          <SlidersHorizontal size={18} aria-hidden="true" /> {more ? 'Fewer filters' : `Place and price${used ? ` (${used} chosen)` : ''}`} <ChevronDown size={18} aria-hidden="true" />
+        </button>
+        <div className={more ? 'buy-extra buy-extra-open' : 'buy-extra'}>
+          <Field label="State"><select {...field('state')}><option value="">All states</option>{states.map((state) => <option key={state}>{state}</option>)}</select></Field>
+          <Field label="Region"><select {...field('region')}><option value="">All regions</option><RegionOptions states={regions} /></select></Field>
+          <Field label="Price from ₹/kg"><input type="number" inputMode="decimal" min="0" step="any" {...field('min_price')} /></Field>
+          <Field label="Price to ₹/kg"><input type="number" inputMode="decimal" min="0" step="any" {...field('max_price')} /></Field>
+        </div>
+      </Card>
+      <Loaded from={from} what="The listings" waiting={<SkeletonCards count={1} lines={8} className="" />}>
+        {({ listings, total, total_quantity_kg: amount, regions: places, pages }) => (listings.length ? (
+          <>
+            <h2 className="sr-only">Open listings</h2>
+            <p className="buy-count"><strong>{count(total, 'listing')}</strong> with {kg(amount)} in {count(places, 'region')}</p>
+            <Card className="buy">
+              <div className="buy-row buy-head" aria-hidden="true"><span>Crop</span><span>Place</span><span className="buy-amount">Quantity</span><span className="buy-price">Price</span><span>Details</span><span /></div>
+              <ul>{listings.map((listing) => <OpenListing key={listing.id} listing={listing} busy={busy} onAsk={() => onAsk(listing)} onCancel={() => onCancel(listing)} />)}</ul>
+            </Card>
+            <Pager page={page} pages={pages} onChange={onPage} />
+          </>
+        ) : (
+          <Card>
+            <Empty icon={ShoppingBasket} title="No listing fits">
+              <p>Try fewer filters. New listings appear every day in harvest time.</p>
+              <button type="button" className="btn" onClick={() => onFilter(NO_FILTERS)}>Remove all filters</button>
+            </Empty>
+          </Card>
+        ))}
+      </Loaded>
+    </>
+  );
+}
+
+function MyRequest({ listing, index, busy, onAsk, onCancel }) {
+  const mine = listing.my_interest;
+  const accepted = mine.status === 'accepted';
+  const left = toSend(listing);
+  return (
+    <article className="card listing rise" style={{ '--i': index }}>
+      <div className="offer-head">
+        <span className="row-icon"><CropPicture crop={listing.crop} /></span>
+        <div className="row-main"><h3>{listing.crop_label}</h3><span>{listing.farmer_name}, {placeName(listing.region, listing.state)}</span></div>
+      </div>
+      <p><RequestBadge status={mine.status} open={stillOpen(listing)} /></p>
+      <dl className="facts">
+        <div><dt>Quantity</dt><dd>{kg(listing.quantity_kg)}{listing.shipped_kg > 0 && <small>{kg(listing.shipped_kg)} in shipments</small>}</dd></div>
+        <div><dt>The farmer asks</dt><dd>{pricePerKg(listing.price_per_kg)}</dd></div>
+        <div>
+          <dt>{accepted ? 'Agreed price' : 'Your offer'}</dt>
+          <dd>{accepted ? pricePerKg(listing.agreed_price_per_kg) : (mine.offer_price_per_kg ? pricePerKg(mine.offer_price_per_kg) : "The farmer's price")}{accepted && <small>{rupees(listing.agreed_price_per_kg * listing.quantity_kg)} in total</small>}</dd>
+        </div>
+      </dl>
+      {accepted && <div className="deal"><CallButton name={listing.farmer_name} phone={listing.contact} /></div>}
+      {(left > 0 || dealRunning(listing) || mine.status === 'pending' || (stillOpen(listing) && !accepted)) && (
+        <div className="actions">
+          {left > 0 && <Link className="btn btn-main" to={`/demand?listing=${listing.id}`}><TrendingUp size={18} aria-hidden="true" /> Find a market for {kg(left)}</Link>}
+          {dealRunning(listing) && <button type="button" className="btn btn-danger" disabled={busy} onClick={onCancel}>Cancel the deal</button>}
+          {mine.status === 'pending' && <button type="button" className="btn" disabled={busy} onClick={onCancel}>Cancel request</button>}
+          {stillOpen(listing) && !['pending', 'accepted'].includes(mine.status) && <button type="button" className="btn" disabled={busy} onClick={onAsk}>Send a new request</button>}
+        </div>
+      )}
+    </article>
+  );
+}
+
+// Deals with goods to send come first, then open requests
+const rank = (listing) => (toSend(listing) > 0 ? 0 : listing.my_interest.status === 'pending' ? 1 : stillOpen(listing) ? 2 : 3);
+
+function MyRequests({ from, ...actions }) {
+  return (
+    <Loaded from={from} what="Your requests" waiting={<SkeletonCards count={2} lines={6} className="cards listings" />}>
+      {({ listings }) => (listings.length ? (
+        <>
+          <h2 className="sr-only">My requests</h2>
+          <div className="cards listings">
+            {[...listings].sort((a, b) => rank(a) - rank(b)).map((listing, index) => (
+              <MyRequest key={listing.id} listing={listing} index={index} busy={actions.busy} onAsk={() => actions.onAsk(listing)} onCancel={() => actions.onCancel(listing)} />
+            ))}
+          </div>
+        </>
+      ) : <Card className="listings"><Empty icon={Handshake} title="No requests yet"><p>Choose a listing and send the farmer a request. The answer appears here.</p></Empty></Card>)}
+    </Loaded>
   );
 }
 
 export default function AllListings() {
-  const navigate = useNavigate();
   const lists = useMarketLists();
   const [params] = useSearchParams();
   const [view, setView] = useState(params.get('view') === 'requests' ? 'requests' : 'open');
-  const [filters, setFilters] = useState(NO_FILTERS);
-  const [page, setPage] = useState(1);
-  const [result, setResult] = useState(null);
-  const [failed, setFailed] = useState(false);
-  const [asking, setAsking] = useState(null);        // id of the listing with an open form
+  // Other pages link to one crop or one region
+  const [show, setShow] = useState(() => ({ filters: { ...NO_FILTERS, crop: params.get('crop') || '', region: params.get('region') || '' }, page: 1 }));
+  const [wanted, setWanted] = useState(show);
+  const [asking, setAsking] = useState(null);      // the listing with an open request form
+  const [leaving, setLeaving] = useState(null);    // the deal that may be cancelled
   const [busy, setBusy] = useState(false);
-  const latest = useRef(0);
-
-  const load = useCallback(async () => {
-    const number = ++latest.current;  // ignore an older, slower reply
-    try {
-      const wanted = Object.fromEntries(Object.entries({ ...filters, page }).filter(([, value]) => value !== ''));
-      const reply = await (view === 'open' ? getMarketListings(wanted) : getMyRequests());
-      if (number === latest.current) { setResult(reply.data); setFailed(false); }
-    } catch (error) {
-      if (number === latest.current) {
-        setFailed(true);
-        toast.error(getErrorMessage(error, 'Could not load the listings'));
-      }
-    }
-  }, [view, filters, page]);
 
   // A short pause, so typing a price does not send a request for every digit
   useEffect(() => {
-    const timer = setTimeout(load, 250);
+    const timer = setTimeout(() => setWanted(show), 250);
     return () => clearTimeout(timer);
-  }, [load]);
+  }, [show]);
 
-  const change = (name) => (event) => {
-    const { value } = event.target;
-    setFilters((current) => ({
-      ...current, [name]: value,
-      ...(name === 'state' && { region: '' }),
-    }));
-    setPage(1);
-  };
-  const show = (next) => { setResult(null); setAsking(null); setPage(1); setView(next); };
+  const open = useLoad(
+    () => getMarketListings(Object.fromEntries(Object.entries({ ...wanted.filters, page: wanted.page }).filter(([, value]) => value !== ''))),
+    JSON.stringify(wanted),
+  );
+  const requests = useLoad(getMyRequests);
+  const refresh = () => Promise.all([open.reload(true), requests.reload(true)]);
+  useOnAlert(refresh);
 
-  const run = async (request, message) => {
+  const cancel = async (listing) => {
     setBusy(true);
     try {
-      await request;
-      toast.success(message);
-      setAsking(null);
+      await cancelInterest(listing.id);
+      toast.success(dealRunning(listing) ? 'The deal is cancelled' : 'Your request is cancelled');
     } catch (error) {
       toast.error(getErrorMessage(error, 'This did not work. Please try again.'));
     }
-    await load();
+    setLeaving(null);
+    await refresh();
     setBusy(false);
   };
 
-  const stateNames = [...new Set(Object.values(lists.states))].sort();
-  const regionsShown = Object.fromEntries(
-    Object.entries(lists.states).filter(([, state]) => !filters.state || state === filters.state)
-  );
-
-  const card = (listing) => {
-    const mine = listing.my_interest;
-    const open = listing.status === 'available' && listing.has_owner;
-    const canCancel = mine && (mine.status === 'pending' || (mine.status === 'accepted' && listing.status === 'reserved' && !listing.shipped_kg));
-    const toSend = mine?.status === 'accepted' ? listing.quantity_kg - listing.shipped_kg : 0;
-    return (
-      <article key={listing.id} className="mk-card">
-        <div className="mk-card-top"><h3>{listing.crop_label}</h3><StatusBadge status={listing.status} /></div>
-        <p>👨‍🌾 {listing.farmer_name}</p>
-        <ListingFacts listing={listing} />
-        <p className="mk-muted">Listed on {day(listing.created_at)}</p>
-        {mine && (
-          <div className="mk-request">
-            <strong>{requestLabel(mine.status)}</strong>
-            <p>Your offer: {mine.offer_price_per_kg ? pricePerKg(mine.offer_price_per_kg) : 'the asking price'}</p>
-            {mine.status === 'accepted' && (
-              <>
-                <p>Agreed price: <strong>{pricePerKg(listing.agreed_price_per_kg)}</strong></p>
-                <p>📞 {listing.contact || 'This farmer has not added a phone number.'}</p>
-              </>
-            )}
-          </div>
-        )}
-        {!listing.has_owner && <p className="mk-muted">An older listing without an owner. Nobody can answer requests.</p>}
-        {asking === listing.id ? (
-          <RequestForm
-            listing={listing} busy={busy} onCancel={() => setAsking(null)}
-            onSend={(data) => run(sendInterest(listing.id, data), 'Request sent. The farmer will decide.')}
-          />
-        ) : (
-          <div className="mk-actions">
-            {toSend > 0 && (
-              <button type="button" className="mk-btn mk-btn-broker" onClick={() => navigate(`/demand?listing=${listing.id}`)}>
-                Find a market for {kg(toSend)}
-              </button>
-            )}
-            {open && mine?.status !== 'pending' && (
-              <button type="button" className="mk-btn mk-btn-broker" disabled={busy} onClick={() => setAsking(listing.id)}>
-                {mine ? 'Send a new request' : "I'm interested"}
-              </button>
-            )}
-            {canCancel && (
-              <button type="button" className="mk-btn" disabled={busy}
-                onClick={() => run(cancelInterest(listing.id), 'Request cancelled')}>
-                {mine.status === 'accepted' ? 'Cancel the deal' : 'Cancel request'}
-              </button>
-            )}
-          </div>
-        )}
-      </article>
-    );
-  };
+  const actions = { busy, onAsk: setAsking, onCancel: (listing) => (dealRunning(listing) ? setLeaving(listing) : cancel(listing)) };
+  const pending = requests.data?.listings.filter((listing) => listing.my_interest.status === 'pending').length;
 
   return (
-    <MarketPage title="📦 Crop Listings" back="/broker" broker>
-      <div className="mk-tabs">
-        <button type="button" className="mk-btn" aria-pressed={view === 'open'} onClick={() => show('open')}>Open listings</button>
-        <button type="button" className="mk-btn" aria-pressed={view === 'requests'} onClick={() => show('requests')}>My requests</button>
-        <button type="button" className="mk-btn" onClick={load}>🔄 Refresh</button>
-      </div>
+    <Page title="Buy crops" intro="Farmers offer these crops. Send a request, and the farmer decides.">
+      <Tabs label="Listings" value={view} onChange={setView} items={[{ id: 'open', label: 'Open listings' }, { id: 'requests', label: 'My requests', count: pending }]} />
+      {view === 'open' ? (
+        <OpenListings
+          filters={show.filters} page={show.page} lists={lists} from={open} {...actions}
+          onFilter={(change) => setShow({ filters: { ...show.filters, ...change }, page: 1 })} onPage={(page) => setShow({ ...show, page })}
+        />
+      ) : <MyRequests from={requests} {...actions} />}
 
-      {view === 'open' && (
-        <div className="mk-card">
-          <div className="mk-filters">
-            <label className="mk-field">Crop
-              <select value={filters.crop} onChange={change('crop')}>
-                <option value="">All crops</option><CropOptions {...lists} />
-              </select>
-            </label>
-            <label className="mk-field">State
-              <select value={filters.state} onChange={change('state')}>
-                <option value="">All states</option>
-                {stateNames.map((state) => <option key={state}>{state}</option>)}
-              </select>
-            </label>
-            <label className="mk-field">Region
-              <select value={filters.region} onChange={change('region')}>
-                <option value="">All regions</option><RegionOptions states={regionsShown} />
-              </select>
-            </label>
-            <label className="mk-field">Lowest price (₹/kg)
-              <input type="number" min="0" step="any" value={filters.min_price} onChange={change('min_price')} />
-            </label>
-            <label className="mk-field">Highest price (₹/kg)
-              <input type="number" min="0" step="any" value={filters.max_price} onChange={change('max_price')} />
-            </label>
-            <label className="mk-field">Sort by
-              <select value={filters.sort} onChange={change('sort')}>
-                <option value="newest">Newest first</option>
-                <option value="price_low">Lowest price</option>
-                <option value="price_high">Highest price</option>
-                <option value="quantity">Largest quantity</option>
-              </select>
-            </label>
+      {asking && <RequestForm listing={asking} onClose={() => setAsking(null)} onDone={(message) => { setAsking(null); toast.success(message); refresh(); }} />}
+      {leaving && (
+        <Dialog title="Cancel the deal?" onClose={() => setLeaving(null)}>
+          <p className="strong">{kg(leaving.quantity_kg)} of {leaving.crop_label} from {leaving.farmer_name}</p>
+          <p>The farmer is told and can then sell to another broker.</p>
+          <div className="actions">
+            <button type="button" className="btn btn-main" disabled={busy} onClick={() => cancel(leaving)}>Yes, cancel the deal</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => setLeaving(null)}>Keep the deal</button>
           </div>
-          {result?.total != null && (
-            <p>
-              <strong>{result.total}</strong> open listings, <strong>{kg(result.total_quantity_kg)}</strong> in total,
-              in {result.regions} {result.regions === 1 ? 'region' : 'regions'}
-            </p>
-          )}
-        </div>
+        </Dialog>
       )}
-
-      {!result && <p>{failed ? 'The listings could not be loaded.' : 'Loading...'}</p>}
-      {result?.listings.length === 0 && (
-        <div className="mk-card mk-empty">
-          <h2>{view === 'open' ? 'No listings match' : 'No requests yet'}</h2>
-          <p>{view === 'open' ? 'Try fewer filters.' : 'Open a listing and choose "I\'m interested".'}</p>
-        </div>
-      )}
-      {result?.listings.length > 0 && <div className="mk-grid">{result.listings.map(card)}</div>}
-
-      {view === 'open' && result?.pages > 1 && (
-        <div className="mk-actions" style={{ justifyContent: 'center', alignItems: 'center', marginTop: 24 }}>
-          <button type="button" className="mk-btn" disabled={result.page <= 1} onClick={() => setPage(result.page - 1)}>← Previous</button>
-          <span>Page {result.page} of {result.pages}</span>
-          <button type="button" className="mk-btn" disabled={result.page >= result.pages} onClick={() => setPage(result.page + 1)}>Next →</button>
-        </div>
-      )}
-    </MarketPage>
+    </Page>
   );
 }

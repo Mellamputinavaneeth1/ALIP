@@ -1,13 +1,17 @@
-import React, { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import toast from 'react-hot-toast';
-import { getCropSupply, getErrorMessage, getRegionalSupply } from '../services/api';
-import { CropOptions, MarketPage, RegionOptions, kg, placeName, pricePerKg, useMarketLists } from '../components/Market';
+import React, { useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ChartColumn, Equal, MapPin, TrendingDown, TrendingUp, Wheat } from 'lucide-react';
+import { getCropSupply, getRegionalSupply } from '../services/api';
+import { useAuth } from '../context/AuthContext';
+import { CropOptions, CropPicture, RegionOptions, count, kg, placeName, pricePerKg, rupees, useMarketLists } from '../components/Market';
+import { Badge, Bar, Card, Empty, Field, Loaded, More, Note, Page, Skeleton, Tabs } from '../components/ui';
+import useLoad from '../components/useLoad';
+import './Supply.css';
 
 const LEVELS = {
-  lower: '▼ Lower than usual here',
-  usual: '● Usual here',
-  higher: '▲ Higher than usual here',
+  lower: { label: 'Less than usual', icon: TrendingDown, tone: 'info' },
+  usual: { label: 'Usual', icon: Equal },
+  higher: { label: 'More than usual', icon: TrendingUp, tone: 'warn' },
 };
 const FIXED_RESULTS = { oversupply: 'above', undersupply: 'below', balanced: 'near' };
 
@@ -17,160 +21,111 @@ function season(row) {
   if (row.harvest_time === false) parts.push('Outside harvest time: less supply is normal');
   if (row.production === 'major') parts.push('A main growing state');
   if (row.production === 'minor') parts.push('Little is grown in this state');
-  return parts.length ? parts.join('. ') : 'No information';
+  return parts.length ? `${parts.join('. ')}.` : 'No information';
 }
 
-function Quantity({ row, largest }) {
-  return (
-    <td data-label="Open supply" title={`${kg(row.quantity_kg)} in ${row.listings} listings`}>
-      {kg(row.quantity_kg)}
-      <div className="mk-bar"><span style={{ width: `${(row.quantity_kg / largest) * 100}%` }} /></div>
-    </td>
-  );
+function Compared({ past }) {
+  const level = LEVELS[past.level];
+  if (!level) return <>Not enough data yet<span className="muted">{past.days} of {past.days_needed} days recorded</span></>;
+  return <><Badge tone={level.tone} icon={level.icon}>{level.label}</Badge><span className="muted">Usual amount: {kg(past.usual_kg)}</span></>;
 }
 
-function Price({ row }) {
+/** The same table for the crops of one region and the regions of one crop. */
+function Table({ rows, byRegion, linkTo }) {
+  const largest = Math.max(...rows.map((row) => row.quantity_kg));
   return (
-    <td data-label="Average price">
-      {pricePerKg(row.average_price)}
-      {row.min_price !== row.max_price && (
-        <span className="mk-muted">{pricePerKg(row.min_price)} to {pricePerKg(row.max_price)}</span>
-      )}
-    </td>
-  );
-}
-
-function RegionTable({ crops }) {
-  const largest = Math.max(...crops.map((row) => row.quantity_kg));
-  return (
-    <table className="mk-table">
-      <thead><tr>
-        <th>Crop</th><th>Open supply</th><th>Listings</th><th>Average price</th><th>Compared with the past</th><th>Season and area</th>
-      </tr></thead>
-      <tbody>
-        {crops.map((row) => {
-          const past = row.comparison;
-          return (
-            <tr key={row.crop}>
-              <td data-label="Crop"><strong>{row.crop_label}</strong></td>
-              <Quantity row={row} largest={largest} />
-              <td data-label="Listings">{row.listings}</td>
-              <Price row={row} />
-              <td data-label="Compared with the past">
-                {LEVELS[past.level] || 'Not enough data yet'}
-                <span className="mk-muted">
-                  {past.level === 'unknown'
-                    ? `${past.days} of ${past.days_needed} days recorded`
-                    : `Usual amount: ${kg(past.usual_kg)}`}
-                </span>
-              </td>
-              <td data-label="Season and area">{season(row)}</td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
-  );
-}
-
-function CropTable({ regions }) {
-  const largest = Math.max(...regions.map((row) => row.quantity_kg));
-  return (
-    <table className="mk-table">
-      <thead><tr>
-        <th>Region</th><th>Open supply</th><th>Listings</th><th>Average price</th><th>Season and area</th>
-      </tr></thead>
-      <tbody>
-        {regions.map((row) => (
-          <tr key={row.region}>
-            <td data-label="Region"><strong>{row.region}</strong> <span className="mk-muted">{row.state}</span></td>
-            <Quantity row={row} largest={largest} />
-            <td data-label="Listings">{row.listings}</td>
-            <Price row={row} />
-            <td data-label="Season and area">{season(row)}</td>
+    <div className="table-wrap">
+      <table className="table table-cards supply-table">
+        <thead>
+          <tr>
+            <th>{byRegion ? 'Region' : 'Crop'}</th><th>Open supply</th><th>Average price</th>{!byRegion && <th>Compared with the past</th>}<th>Season and area</th><th><span className="sr-only">Listings</span></th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={byRegion ? row.region : row.crop}>
+              <td className="supply-name">
+                <div>
+                  {!byRegion && <CropPicture crop={row.crop} />}
+                  <p><strong>{byRegion ? row.region : row.crop_label}</strong>{byRegion && <span className="muted">{row.state}</span>}</p>
+                </div>
+              </td>
+              <td data-label="Open supply"><div><strong>{kg(row.quantity_kg)}</strong><Bar share={row.quantity_kg / largest} /></div></td>
+              <td data-label="Average price">
+                <div>{pricePerKg(row.average_price)}{row.min_price !== row.max_price && <span className="muted">{rupees(row.min_price)} to {rupees(row.max_price)}</span>}</div>
+              </td>
+              {!byRegion && <td data-label="Compared with the past"><div><Compared past={row.comparison} /></div></td>}
+              <td data-label="Season and area">{season(row)}</td>
+              <td className="supply-link"><Link className="btn" to={linkTo(row)}>{count(row.listings, 'listing')}</Link></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Result({ data, byRegion }) {
+  const rows = byRegion ? data.regions : data.crops;
+  const name = byRegion ? data.crop_label : placeName(data.region, data.state);
+  if (!rows.length) {
+    return (
+      <Card className="supply-result">
+        <Empty icon={Wheat} title={`No open listing for ${name}`}>
+          <p>This does not mean that there is a shortage. No farmer has an open listing here on ALIP.</p>
+        </Empty>
+      </Card>
+    );
+  }
+  return (
+    <Card className="supply-result" title={name}>
+      <p><strong className="number">{kg(data.total_quantity_kg)}</strong> on offer in {byRegion ? count(rows.length, 'region') : count(rows.length, 'crop')}</p>
+      <Note tone="plain"><p>{data.note}</p></Note>
+      <Table
+        rows={rows} byRegion={byRegion}
+        linkTo={(row) => `/listings?crop=${row.crop}&region=${encodeURIComponent(byRegion ? row.region : data.region)}`}
+      />
+      {!byRegion && (
+        <More label="Basic check against fixed limits">
+          <p className="muted">The alerts use one fixed limit per crop for all of India. The limits are small, so treat the result as a first hint.</p>
+          <ul className="supply-limits">
+            {rows.map((row) => <li key={row.crop}>{row.crop_label}: {FIXED_RESULTS[row.fixed_check.result]} the limit of {kg(row.fixed_check.limit_kg)}</li>)}
+          </ul>
+        </More>
+      )}
+    </Card>
   );
 }
 
 export default function RegionalSupply() {
+  const { user } = useAuth();
   const lists = useMarketLists();
-  const [view, setView] = useState('region');   // region | crop
-  const [params] = useSearchParams();           // a notification can link to one region
-  const [chosen, setChosen] = useState(params.get('region') || '');
-  const [result, setResult] = useState(null);
+  const [params, setParams] = useSearchParams();   // alerts and the home page link to one region or one crop
+  const [view, setView] = useState(params.get('crop') ? 'crop' : 'region');
+  const byRegion = view === 'crop';                // one crop is shown by region
 
-  useEffect(() => {
-    let active = true;
-    setResult(null);
-    if (chosen) {
-      (view === 'region' ? getRegionalSupply(chosen) : getCropSupply(chosen))
-        .then((reply) => active && setResult(reply.data))
-        .catch((error) => {
-          if (!active) return;
-          toast.error(getErrorMessage(error, 'Could not load the supply'));
-          setChosen('');
-        });
-    }
-    return () => { active = false; };
-  }, [view, chosen]);
-
-  const show = (next) => { setResult(null); setChosen(''); setView(next); };
-  const rows = result && (view === 'region' ? result.crops : result.regions);
-  const name = result && (view === 'region' ? placeName(result.region, result.state) : result.crop_label);
+  // Without a choice, start with the region of the broker
+  const own = Object.keys(lists.states).find((region) => region.toLowerCase() === user.location?.trim().toLowerCase());
+  const chosen = byRegion ? params.get('crop') || '' : params.get('region') ?? own ?? '';
+  const from = useLoad(() => (byRegion ? getCropSupply(chosen) : getRegionalSupply(chosen)), chosen ? `${view}-${chosen}` : null);
+  const choose = (value) => setParams({ [byRegion ? 'crop' : 'region']: value }, { replace: true });
 
   return (
-    <MarketPage title="🗺️ Regional Supply" back="/broker" broker>
-      <div className="mk-tabs">
-        <button type="button" className="mk-btn" aria-pressed={view === 'region'} onClick={() => show('region')}>One region</button>
-        <button type="button" className="mk-btn" aria-pressed={view === 'crop'} onClick={() => show('crop')}>One crop in all regions</button>
-      </div>
-
-      <div className="mk-card">
-        <label className="mk-field" style={{ maxWidth: 360, margin: 0 }}>
-          {view === 'region' ? 'Region' : 'Crop'}
-          <select value={chosen} onChange={(event) => setChosen(event.target.value)}>
-            <option value="">{view === 'region' ? 'Choose a region' : 'Choose a crop'}</option>
-            {view === 'region' ? <RegionOptions states={lists.states} /> : <CropOptions {...lists} />}
+    <Page title="Supply" intro="What farmers offer on ALIP now, and how it compares with the past.">
+      <Tabs label="View" value={view} onChange={(next) => { setView(next); setParams({}, { replace: true }); }} items={[{ id: 'region', label: 'One region', icon: MapPin }, { id: 'crop', label: 'One crop', icon: ChartColumn }]} />
+      <Card className="supply-choice">
+        <Field label={byRegion ? 'Crop' : 'Region'}>
+          <select value={chosen} onChange={(event) => choose(event.target.value)}>
+            <option value="">{byRegion ? 'Choose a crop' : 'Choose a region'}</option>
+            {byRegion ? <CropOptions {...lists} /> : <RegionOptions states={lists.states} />}
           </select>
-        </label>
-      </div>
-
-      {chosen && !result && <p>Loading...</p>}
-      {rows?.length === 0 && (
-        <div className="mk-card mk-empty">
-          <h2>No open listings for {name}</h2>
-          <p>This does not mean there is a shortage. No farmer has an open listing here on ALIP.</p>
-        </div>
+        </Field>
+      </Card>
+      {chosen && (
+        <Loaded from={from} what="The supply" waiting={<Card className="supply-result"><Skeleton lines={6} /></Card>}>
+          {(data) => <Result data={data} byRegion={byRegion} />}
+        </Loaded>
       )}
-      {rows?.length > 0 && (
-        <div className="mk-card">
-          <h2>{name}</h2>
-          <p>
-            <strong>{kg(result.total_quantity_kg)}</strong> on offer
-            in {rows.length} {view === 'region' ? (rows.length === 1 ? 'crop' : 'crops') : (rows.length === 1 ? 'region' : 'regions')}
-          </p>
-          <p className="mk-note">ℹ️ {result.note}</p>
-          <div className="mk-table-wrap">
-            {view === 'region' ? <RegionTable crops={rows} /> : <CropTable regions={rows} />}
-          </div>
-          {view === 'region' && (
-            <details style={{ marginTop: 16 }}>
-              <summary>Basic check against fixed limits</summary>
-              <p className="mk-muted">
-                The alerts use one fixed limit per crop for all of India. The limits are small, so treat the result as a first hint.
-              </p>
-              {rows.map((row) => (
-                <p key={row.crop}>
-                  {row.crop_label}: {FIXED_RESULTS[row.fixed_check.result]} the limit of {kg(row.fixed_check.limit_kg)}
-                </p>
-              ))}
-            </details>
-          )}
-        </div>
-      )}
-    </MarketPage>
+    </Page>
   );
 }

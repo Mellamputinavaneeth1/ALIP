@@ -1,104 +1,89 @@
-import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import React, { lazy, Suspense } from 'react';
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
+import { SearchX } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { NotificationProvider } from './context/NotificationContext';
-import DemoBar from './components/DemoBar';
-import Login from './pages/Login';
-import Register from './pages/Register';
-import FarmerDashboard from './pages/FarmerDashboard';
-import DiseaseDetection from './pages/DiseaseDetection';
-import WeatherAdvisory from './pages/WeatherAdvisory';
-import CropRecommendation from './pages/CropRecommendation';
-import BrokerDashboard from './pages/BrokerDashboard';
-import DemandAnalysis from './pages/DemandAnalysis';
-import MyShipments from './pages/MyShipments';
-import CropListing from './pages/CropListing';
-import MyListings from './pages/MyListings';
-import RegionalSupply from './pages/RegionalSupply';
-import AllListings from './pages/AllListings';
-import Notifications from './pages/Notifications';
-import UserProfile from './pages/UserProfile';
+import { PreferencesProvider } from './context/PreferencesContext';
+import AppShell, { homeOf, OnlyFor, PageGuard } from './components/AppShell';
+import { Empty, Page } from './components/ui';
 
-function ProtectedRoute({ children, role }) {
+// Each page is loaded when it is opened, so the first one appears sooner on a weak connection
+const Login = lazy(() => import('./pages/Login'));
+const Register = lazy(() => import('./pages/Register'));
+const FarmerDashboard = lazy(() => import('./pages/FarmerDashboard'));
+const WeatherAdvisory = lazy(() => import('./pages/WeatherAdvisory'));
+const DiseaseDetection = lazy(() => import('./pages/DiseaseDetection'));
+const CropRecommendation = lazy(() => import('./pages/CropRecommendation'));
+const CropListing = lazy(() => import('./pages/CropListing'));
+const MyListings = lazy(() => import('./pages/MyListings'));
+const BrokerDashboard = lazy(() => import('./pages/BrokerDashboard'));
+const AllListings = lazy(() => import('./pages/AllListings'));
+const DemandAnalysis = lazy(() => import('./pages/DemandAnalysis'));
+const MyShipments = lazy(() => import('./pages/MyShipments'));
+const RegionalSupply = lazy(() => import('./pages/RegionalSupply'));
+const Notifications = lazy(() => import('./pages/Notifications'));
+const UserProfile = lazy(() => import('./pages/UserProfile'));
+
+function Visitor({ children }) {
   const { user } = useAuth();
-  if (!user) return <Navigate to="/login" />;
-  if (role && user.role !== role) return <Navigate to="/login" />;
-  return children;
+  const { state } = useLocation();
+  return user ? <Navigate to={state?.next || homeOf(user)} replace /> : <PageGuard><Suspense fallback={null}>{children}</Suspense></PageGuard>;
 }
 
-function App() {
+const NotFound = () => (
+  <Page title="Page not found">
+    <Empty icon={SearchX} title="This address does not exist in ALIP">
+      <p>It may have been typed wrongly, or the page has moved.</p>
+      <Link className="btn btn-main" to="/">Go to the home page</Link>
+    </Empty>
+  </Page>
+);
+
+export default function App() {
   return (
-    <AuthProvider>
-      <NotificationProvider>
-      <BrowserRouter>
-        <Toaster position="top-right" />
-        <DemoBar />
-        <Routes>
-          <Route path="/" element={<Navigate to="/login" />} />
-          <Route path="/login"    element={<Login />} />
-          <Route path="/register" element={<Register />} />
+    <PreferencesProvider>
+      <AuthProvider>
+        <NotificationProvider>
+          <BrowserRouter>
+            <Toaster
+              position="top-center" containerStyle={{ top: 64 }}
+              toastOptions={{ className: 'toast', success: { iconTheme: { primary: '#1b7a43', secondary: '#fff' } }, error: { duration: 7000, iconTheme: { primary: '#b3261e', secondary: '#fff' } } }}
+            />
+            <Routes>
+              <Route path="/" element={<Navigate to="/login" replace />} />
+              <Route path="/login" element={<Visitor><Login /></Visitor>} />
+              <Route path="/register" element={<Visitor><Register /></Visitor>} />
 
-          {/* Farmer Routes */}
-          <Route path="/farmer" element={
-            <ProtectedRoute role="farmer"><FarmerDashboard /></ProtectedRoute>
-          } />
-          <Route path="/disease" element={
-            <ProtectedRoute role="farmer"><DiseaseDetection /></ProtectedRoute>
-          } />
-          <Route path="/farmer/disease" element={
-            <ProtectedRoute role="farmer"><DiseaseDetection /></ProtectedRoute>
-          } />
-          <Route path="/weather" element={
-            <ProtectedRoute role="farmer"><WeatherAdvisory /></ProtectedRoute>
-          } />
-          <Route path="/farmer/weather" element={
-            <ProtectedRoute role="farmer"><WeatherAdvisory /></ProtectedRoute>
-          } />
-          <Route path="/crop" element={
-            <ProtectedRoute role="farmer"><CropRecommendation /></ProtectedRoute>
-          } />
-          <Route path="/farmer/crop" element={
-            <ProtectedRoute role="farmer"><CropRecommendation /></ProtectedRoute>
-          } />
+              <Route element={<AppShell />}>
+                <Route element={<OnlyFor role="farmer" />}>
+                  <Route path="/farmer" element={<FarmerDashboard />} />
+                  <Route path="/weather" element={<WeatherAdvisory />} />
+                  <Route path="/disease" element={<DiseaseDetection />} />
+                  <Route path="/crop" element={<CropRecommendation />} />
+                  <Route path="/listing" element={<CropListing />} />
+                  <Route path="/my-listings" element={<MyListings />} />
+                </Route>
+                <Route element={<OnlyFor role="broker" />}>
+                  <Route path="/broker" element={<BrokerDashboard />} />
+                  <Route path="/listings" element={<AllListings />} />
+                  <Route path="/demand" element={<DemandAnalysis />} />
+                  <Route path="/shipments" element={<MyShipments />} />
+                  <Route path="/supply" element={<RegionalSupply />} />
+                </Route>
+                <Route path="/notifications" element={<Notifications />} />
+                <Route path="/profile" element={<UserProfile />} />
+                <Route path="*" element={<NotFound />} />
+              </Route>
 
-          <Route path="/listing" element={
-            <ProtectedRoute role="farmer"><CropListing /></ProtectedRoute>
-          } />
-          <Route path="/my-listings" element={
-            <ProtectedRoute role="farmer"><MyListings /></ProtectedRoute>
-          } />
-
-          {/* Broker Routes */}
-          <Route path="/broker" element={
-            <ProtectedRoute role="broker"><BrokerDashboard /></ProtectedRoute>
-          } />
-          <Route path="/demand" element={
-            <ProtectedRoute role="broker"><DemandAnalysis /></ProtectedRoute>
-          } />
-          <Route path="/shipments" element={
-            <ProtectedRoute role="broker"><MyShipments /></ProtectedRoute>
-          } />
-          <Route path="/supply" element={
-            <ProtectedRoute role="broker"><RegionalSupply /></ProtectedRoute>
-          } />
-          <Route path="/listings" element={
-            <ProtectedRoute role="broker"><AllListings /></ProtectedRoute>
-          } />
-          <Route path="/notifications" element={
-            <ProtectedRoute><Notifications /></ProtectedRoute>
-          } />
-          <Route path="/profile" element={
-           <ProtectedRoute>
-              <UserProfile />
-           </ProtectedRoute>
-} />
-
-        </Routes>
-      </BrowserRouter>
-      </NotificationProvider>
-    </AuthProvider>
+              {/* Older addresses */}
+              <Route path="/farmer/disease" element={<Navigate to="/disease" replace />} />
+              <Route path="/farmer/weather" element={<Navigate to="/weather" replace />} />
+              <Route path="/farmer/crop" element={<Navigate to="/crop" replace />} />
+            </Routes>
+          </BrowserRouter>
+        </NotificationProvider>
+      </AuthProvider>
+    </PreferencesProvider>
   );
 }
-
-export default App;

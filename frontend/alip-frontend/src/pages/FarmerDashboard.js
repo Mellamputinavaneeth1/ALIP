@@ -1,217 +1,200 @@
-import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import NotificationBell from '../components/NotificationBell';
+import { Camera, Clock, Leaf, MapPin, PackagePlus, Phone, Store } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import {
+  getActiveDiseaseScans, getErrorMessage, getMyListings, getNotifications, getWeatherDashboard, updateMyProfile,
+} from '../services/api';
+import FieldScene from '../components/FieldScene';
+import { CropPicture, StatusBadge, count, kg, pricePerKg } from '../components/Market';
+import NewestAlerts from '../components/NewestAlerts';
+import { Badge, Card, CardLink, Failed, Field, Loaded, Note, Page, Row, Skeleton } from '../components/ui';
+import useLoad from '../components/useLoad';
+import { ANSWERS, WORK, formatDay, formatWindow, greeting, hourInIndia, isNightHour, todayInIndia } from '../components/weather';
+import './Home.css';
 
-export default function FarmerDashboard() {
-  const { user, logout } = useAuth();
-  const navigate         = useNavigate();
+const DAY = 24 * 60 * 60 * 1000;
 
-  const handleLogout = () => {
-    logout();
-    toast.success('Logged out successfully!');
-    navigate('/login');
-  };
-
-  const modules = [
-    {
-      icon:        '🔬',
-      title:       'Disease Detection',
-      description: 'Upload leaf image to detect crop disease',
-      color:       '#e74c3c',
-      path:        '/disease'
-    },
-    {
-      icon:        '🌦️',
-      title:       'Weather Advisory',
-      description: 'Get real-time weather based farming advice',
-      color:       '#3498db',
-      path:        '/weather'
-    },
-    {
-      icon:        '🌱',
-      title:       'Crop Recommendation',
-      description: 'Get best crop suggestion for your region',
-      color:       '#27ae60',
-      path:        '/crop'
-    },
-    {
-      icon:        '📦',
-      title:       'Add Crop Listing',
-      description: 'List your crop for market sale',
-      color:       '#f39c12',
-      path:        '/listing'
-    },
-    {
-      icon:        '🧾',
-      title:       'My Listings',
-      description: 'Edit your listings and answer brokers',
-      color:       '#16a085',
-      path:        '/my-listings'
-    },
-    {
-      icon:        '🔔',
-      title:       'Notifications',
-      description: 'Offers, weather warnings and supply alerts',
-      color:       '#c0392b',
-      path:        '/notifications'
+function PlaceForm() {
+  const { updateUser } = useAuth();
+  const [place, setPlace] = useState('');
+  const [saving, setSaving] = useState(false);
+  const save = async (event) => {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      const { data } = await updateMyProfile({ location: place.trim() });
+      updateUser({ location: data.location || '' });
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Your place could not be saved'));
+      setSaving(false);
     }
-  ];
-
+  };
   return (
-    <div style={styles.container}>
-      {/* Header */}
-      <div style={styles.header}>
-        <div style={styles.headerLeft}>
-          <span style={styles.logo}>🌱</span>
-          <div>
-            <h1 style={styles.headerTitle}>ALIP</h1>
-            <p style={styles.headerSub}>Farmer Dashboard</p>
-          </div>
-        </div>
-        <div style={styles.headerRight}>
-          <span style={styles.welcome}>
-            👨‍🌾 {user?.full_name}
-          </span>
-          <NotificationBell style={styles.logoutBtn} />
-          <button
-               style={styles.logoutBtn}
-               onClick={() => navigate('/profile')}
-          >👤 Profile</button>
-          <button style={styles.logoutBtn} onClick={handleLogout}>
-            🚪 Logout
-          </button>
-        </div>
-      </div>
-
-      {/* Welcome Banner */}
-      <div style={styles.banner}>
-        <h2 style={styles.bannerTitle}>
-          Welcome back, {user?.full_name}! 🌾
-        </h2>
-        <p style={styles.bannerText}>
-          What would you like to do today?
-        </p>
-      </div>
-
-      {/* Module Cards */}
-      <div style={styles.grid}>
-        {modules.map((mod, idx) => (
-          <div
-            key={idx}
-            style={styles.card}
-            onClick={() => navigate(mod.path)}
-          >
-            <div style={{...styles.cardIcon, background: mod.color}}>
-              {mod.icon}
-            </div>
-            <h3 style={styles.cardTitle}>{mod.title}</h3>
-            <p style={styles.cardDesc}>{mod.description}</p>
-            <button style={{...styles.cardBtn, background: mod.color}}>
-              Open →
-            </button>
-          </div>
-        ))}
-      </div>
-    </div>
+    <Card title="Where is your farm?" icon={MapPin}>
+      <p>ALIP then shows the weather, the right time to spray and prices near you.</p>
+      <form className="place-form" onSubmit={save}>
+        <Field label="City or district"><input required minLength={2} maxLength={100} value={place} onChange={(event) => setPlace(event.target.value)} /></Field>
+        <button className="btn btn-main" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
+      </form>
+    </Card>
   );
 }
 
-const styles = {
-  container: {
-    minHeight:  '100vh',
-    background: '#f5f6fa'
-  },
-  header: {
-    background:     'linear-gradient(135deg, #1a472a, #2d6a4f)',
-    padding:        '16px 32px',
-    display:        'flex',
-    alignItems:     'center',
-    justifyContent: 'space-between',
-    flexWrap:       'wrap',
-    gap:            '12px'
-  },
-  
-  headerLeft: {
-    display:    'flex',
-    alignItems: 'center',
-    gap:        '12px'
-  },
-  logo:        { fontSize: '32px' },
-  headerTitle: { color: 'white', margin: '0', fontSize: '22px' },
-  headerSub:   { color: '#a8d5b5', margin: '0', fontSize: '12px' },
-  headerRight: {
-    flexWrap: 'wrap', display:    'flex',
-    alignItems: 'center',
-    gap:        '10px'
-  },
-  welcome: {
-    color:      'white',
-    fontSize:   '14px',
-    fontWeight: '600'
-  },
-  logoutBtn: {
-    padding:      '8px 16px',
-    background:   'rgba(255,255,255,0.2)',
-    color:        'white',
-    border:       '1px solid rgba(255,255,255,0.4)',
-    borderRadius: '8px',
-    cursor:       'pointer',
-    fontSize:     '13px'
-  },
-  banner: {
-    background:   'linear-gradient(135deg, #2d6a4f, #40916c)',
-    margin:       '24px 32px',
-    borderRadius: '16px',
-    padding:      '32px',
-    color:        'white'
-  },
-  bannerTitle: { margin: '0 0 8px 0', fontSize: '24px' },
-  bannerText:  { margin: '0', opacity: 0.8 },
-  grid: {
-    display:             'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-    gap:                 '24px',
-    padding:             '0 32px 32px'
-  },
-  card: {
-    background:   'white',
-    borderRadius: '16px',
-    padding:      '28px',
-    boxShadow:    '0 4px 20px rgba(0,0,0,0.08)',
-    cursor:       'pointer',
-    transition:   'transform 0.2s',
-    textAlign:    'center'
-  },
-  cardIcon: {
-    width:        '64px',
-    height:       '64px',
-    borderRadius: '16px',
-    display:      'flex',
-    alignItems:   'center',
-    justifyContent:'center',
-    fontSize:     '28px',
-    margin:       '0 auto 16px'
-  },
-  cardTitle: {
-    fontSize:     '18px',
-    fontWeight:   'bold',
-    color:        '#2c3e50',
-    margin:       '0 0 8px 0'
-  },
-  cardDesc: {
-    fontSize: '13px',
-    color:    '#666',
-    margin:   '0 0 20px 0'
-  },
-  cardBtn: {
-    padding:      '10px 24px',
-    color:        'white',
-    border:       'none',
-    borderRadius: '8px',
-    cursor:       'pointer',
-    fontWeight:   'bold',
-    fontSize:     '14px'
+function Today({ weather, night }) {
+  const { data, error } = weather;
+  if (error) {
+    return (
+      <Card title="Weather today">
+        <Failed what="The weather" error={error} onRetry={weather.reload} />
+        <p className="muted">Is the place wrong? <Link to="/profile">Change it in your profile</Link></p>
+      </Card>
+    );
   }
-};
+  const now = data?.current;
+  return (
+    <section className="card today rise" aria-label="Weather and field work today">
+      <div className={night ? 'today-sky today-night' : 'today-sky'}>
+        <FieldScene key={now?.condition_group} weather={now?.condition_group || 'Clear'} night={night} />
+        {now && (
+          <div className="today-now">
+            <p>{data.location}</p>
+            <p className="today-temp">{Math.round(now.temperature)}°</p>
+            <p className="strong">{now.condition}</p>
+            <p>{now.rain_today > 0 ? `${now.rain_today} mm of rain today` : 'No rain today'}</p>
+          </div>
+        )}
+      </div>
+      {!data ? <div className="today-wait"><Skeleton lines={4} /></div> : (
+        <>
+          <ul className="answers">
+            {['spraying', 'irrigation', 'harvesting'].map((name) => {
+              const work = data.operations[name];
+              const { icon: Icon, label } = WORK[name];
+              const answer = ANSWERS[work.status];
+              return (
+                <li key={name}>
+                  <span className="row-icon"><Icon size={24} aria-hidden="true" /></span>
+                  <div className="answer-text"><strong>{label}</strong><p>{work.explanation}</p></div>
+                  <Badge tone={answer.tone} icon={answer.icon}>{answer.label}</Badge>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="today-foot">
+            <p><Clock size={18} aria-hidden="true" /><span>Next good time to spray: <strong>{formatWindow(data.best_spray_window)}</strong></span></p>
+            <CardLink to="/weather">All weather advice</CardLink>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function Offers({ listings }) {
+  const offers = listings
+    .filter((listing) => listing.status === 'available')
+    .flatMap((listing) => listing.interests.filter((offer) => offer.status === 'pending').map((offer) => ({ ...offer, listing })));
+  if (!offers.length) return null;
+  return (
+    <Card title={`${count(offers.length, 'offer')} ${offers.length === 1 ? 'needs' : 'need'} your answer`} icon={Store} className="needs-you" index={2} action={<CardLink to="/my-listings">Answer</CardLink>}>
+      <div className="rows">
+        {offers.slice(0, 4).map((offer) => (
+          <Row
+            key={`${offer.listing.id}-${offer.broker_id}`} to="/my-listings" picture={<CropPicture crop={offer.listing.crop} />}
+            title={offer.offer_price_per_kg ? `${offer.broker_name} offers ${pricePerKg(offer.offer_price_per_kg)}` : `${offer.broker_name} accepts your price`}
+            text={`${kg(offer.listing.quantity_kg)} of ${offer.listing.crop_label}. You ask ${pricePerKg(offer.listing.price_per_kg)}.`}
+          />
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+function endText(listing) {
+  if (listing.status === 'expired') return 'Brokers no longer see it. Renew it if you still have the crop.';
+  const days = Math.ceil((new Date(listing.expires_at) - Date.now()) / DAY);
+  const base = `${kg(listing.quantity_kg)} at ${pricePerKg(listing.agreed_price_per_kg || listing.price_per_kg)}`;
+  return listing.status === 'available' && days <= 2 ? `${base}. Ends ${days <= 1 ? 'today' : 'tomorrow'}.` : base;
+}
+
+function ForSale({ from }) {
+  return (
+    <Card title="Your crops for sale" icon={Store} index={3} action={<CardLink to="/my-listings">All</CardLink>}>
+      <Loaded from={from} what="Your listings">
+        {({ listings }) => {
+          const open = listings.filter(({ status }) => ['available', 'reserved', 'expired'].includes(status));
+          if (!open.length) return <p className="muted">Nothing is for sale at the moment.</p>;
+          return (
+            <div className="rows">
+              {open.slice(0, 4).map((listing) => (
+                <Row key={listing.id} to="/my-listings" picture={<CropPicture crop={listing.crop} />} title={listing.crop_label}
+                  text={endText(listing)} end={<StatusBadge status={listing.status} />} />
+              ))}
+            </div>
+          );
+        }}
+      </Loaded>
+    </Card>
+  );
+}
+
+function LeafProblems({ scans }) {
+  const open = scans.filter((scan) => scan.feedback !== 'no');  // the farmer said the result was wrong
+  if (!open.length) return null;
+  return (
+    <Card title="Leaf problems to follow up" icon={Leaf} index={2}>
+      <div className="rows">
+        {open.slice(0, 3).map((scan) => {
+          const [crop, disease] = scan.disease.split(' - ');
+          return (
+            <Row key={scan.scan_id} to="/weather" picture={<CropPicture crop={scan.crop} />}
+              title={scan.certainty === 'likely' ? `${crop}: likely ${disease}` : `${crop}: this may be ${disease}`}
+              text={`Checked on ${formatDay(scan.created_at)}. See what to do.`} />
+          );
+        })}
+      </div>
+    </Card>
+  );
+}
+
+export default function FarmerDashboard() {
+  const { user } = useAuth();
+  const place = user.location?.trim();
+  const weather = useLoad(() => getWeatherDashboard(place), place || null);
+  const listings = useLoad(getMyListings);
+  const scans = useLoad(getActiveDiseaseScans);
+  const alerts = useLoad(() => getNotifications({ unread_only: true, page: 1 }));
+
+  return (
+    <Page title={`${greeting()}, ${user.full_name}`} intro={todayInIndia()}>
+      <div className="columns">
+        <div className="stack">
+          {weather.data?.alerts.map((alert) => (
+            <Note key={alert.title} tone={alert.type === 'danger' ? 'bad' : 'warn'} title={alert.title} role="alert"><p>{alert.message} {alert.action}</p></Note>
+          ))}
+          {place ? <Today weather={weather} night={isNightHour(hourInIndia())} /> : <PlaceForm />}
+          <div className="big-actions rise" style={{ '--i': 1 }}>
+            <Link className="big-action big-action-main" to="/disease">
+              <Camera size={34} aria-hidden="true" /><span><strong>Check a leaf</strong>Take a photo and see what it may be</span>
+            </Link>
+            <Link className="big-action" to="/listing">
+              <PackagePlus size={34} aria-hidden="true" /><span><strong>Sell a crop</strong>Brokers can then send you offers</span>
+            </Link>
+          </div>
+          {listings.data && <Offers listings={listings.data.listings} />}
+          {scans.data && <LeafProblems scans={scans.data.scans} />}
+        </div>
+        <div className="stack">
+          <ForSale from={listings} />
+          <NewestAlerts from={alerts} index={4} />
+          <Card title="Talk to a person" icon={Phone} index={5}>
+            <p>The Kisan Call Centre answers farming questions in your language, every day from 6 am to 10 pm.</p>
+            <a className="btn btn-call btn-wide call-button" href="tel:18001801551"><Phone size={20} aria-hidden="true" /> 1800-180-1551</a>
+          </Card>
+        </div>
+      </div>
+    </Page>
+  );
+}
