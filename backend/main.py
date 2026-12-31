@@ -44,6 +44,8 @@ app = FastAPI(
     description="AI-Based Agricultural Decision Support System",
     version="1.0.0",
     lifespan=lifespan,
+    # The list of all addresses (/docs) is only for development
+    openapi_url=None if settings.is_online else "/openapi.json",
 )
 
 

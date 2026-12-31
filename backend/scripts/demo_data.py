@@ -13,7 +13,7 @@ from config.clock import india_today
 from models.market import InterestDecision, InterestInput, ListingAction, ListingInput
 from models.shipment import RatingInput, ShipmentAction, ShipmentInput
 from models.user import UserRegister
-from routes.auth import register
+from routes.auth import create_account
 from services import listing_service, shipment_service, shipment_store, supply_history_service, user_store
 
 PEOPLE = {
@@ -58,7 +58,7 @@ def email(name: str) -> str:
 async def create(password: str) -> None:
     people = {}
     for name, details in PEOPLE.items():
-        reply = await register(UserRegister(email=email(name), password=password, **details))
+        reply = await create_account(UserRegister(email=email(name), password=password, **details))
         people[name] = await user_store.find_by_id(reply["id"])
 
     for owner, region, crop, quantity, price in LISTINGS:

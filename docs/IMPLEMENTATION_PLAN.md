@@ -469,7 +469,7 @@ A module is done only when its acceptance checks pass, its automated tests pass,
   - Without the trained model there is no diagnosis. Before, the app used random weights.
   - Error messages no longer show internal details, and replies carry safe headers.
   - No keys or database addresses were found in the files or the Git history. One old file with local test accounts, `backend/data/local_users.json`, is still in the history.
-- **Before going online:** no limit on new registrations, failed logins are counted per server process, `/docs` is public, and login tokens are kept in the browser's local storage.
+- **Before going online:** new registrations are now limited (20 an hour from one address) and `/docs` is switched off for a real website. Still open: these counts are kept per server process, the hosting service must pass on the real addresses of visitors (see README), and login tokens are kept in the browser's local storage.
 - **Demo data (8.3):** `scripts/run_demo.py`. Names end with "(demo)" and every page shows a "Demo data" bar. It only works with local files, so it cannot mix with real data.
 - **Figures (8.4):** six new figures, drawn only from saved results. The old ones are in `backend/journal_figures/old/` with the reason why they must not be used.
 - **Factor test:** it used random markets before. It now uses real rankings. Four of the seven factors cannot be judged on an empty platform.

@@ -41,7 +41,7 @@ venv\Scripts\python.exe -m uvicorn main:app --reload
 ```
 
 - API: http://127.0.0.1:8000
-- API documentation: http://127.0.0.1:8000/docs
+- API documentation: http://127.0.0.1:8000/docs (switched off when `ALLOWED_ORIGINS` names a real website)
 - Database check: http://127.0.0.1:8000/health/database
 
 ## 3. Start the frontend
@@ -125,7 +125,7 @@ The results go to `backend/evaluation/` and the figures to `backend/journal_figu
 - **Disease detection is often wrong on real photos.** In the test, 68% of its answers on field photos were right, against 99% on laboratory photos. So the app shows every result as a possibility, names no chemical products and advises farmers to ask an expert. It can also give a picture without a leaf a disease name. Details: `ml_models/disease/README.md`.
 - **Crop recommendations by location are rough.** Soil and rainfall values are estimates without a recorded source. A high model probability does not make a result reliable.
 - The District History tab covers 8 states and uses crop records up to 2014.
-- Before putting the app online: there is no limit on new registrations, failed logins are counted per server process, and the API documentation at `/docs` is public.
+- Before putting the app online: failed logins and new registrations (20 an hour from one address) are counted per server process. Most hosting services pass requests on, so everybody seems to have the same address. Set up Uvicorn's `--proxy-headers` and `--forwarded-allow-ips` for that service, otherwise 20 registrations an hour is the limit for all people together.
 - Login tokens last 30 minutes by default. There is no password reset yet.
 - **Demand is estimated** from population and use per person, not measured. ALIP is assumed to handle 10% of it.
 - Prices, demand levels and region details are estimates, not live market data. The state prices on the listing form are from 29 December 2026.

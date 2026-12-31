@@ -91,6 +91,16 @@ def test_unsafe_settings_are_rejected(name, value):
         load_settings({"STORAGE_MODE": "local", "SECRET_KEY": "x" * 32, name: value})
 
 
+def test_api_documentation_is_only_shown_on_this_computer(client):
+    def is_online(origins):
+        return load_settings({"STORAGE_MODE": "local", "SECRET_KEY": "x" * 32, "ALLOWED_ORIGINS": origins}).is_online
+
+    assert client.get("/docs").status_code == 200
+    assert not is_online("http://localhost:3000,http://127.0.0.1:3000")
+    assert is_online("http://localhost:3000,https://alip.example")
+    assert is_online("https://localhost.evil.example")
+
+
 # --- Registration and login -------------------------------------------------
 
 def register(client, **changes):
@@ -156,6 +166,20 @@ def test_repeated_wrong_passwords_are_blocked(client, new_user, monkeypatch):
     later = login_limiter.time.monotonic() + login_limiter.WINDOW_SECONDS + 1
     monkeypatch.setattr(login_limiter.time, "monotonic", lambda: later)
     assert client.post("/auth/login", json=right).status_code == 200
+
+
+def test_new_accounts_are_limited(client, monkeypatch):
+    for number in range(login_limiter.MAX_REGISTRATIONS):
+        assert register(client, email=f"many{number}@example.com").status_code == 200
+    blocked = register(client, email="one-more@example.com")
+    assert blocked.status_code == 429
+    assert 0 < int(blocked.headers["retry-after"]) <= login_limiter.REGISTRATION_SECONDS
+    known = {"email": "many0@example.com", "password": PASSWORD}
+    assert client.post("/auth/login", json=known).status_code == 200  # logging in still works
+
+    later = login_limiter.time.monotonic() + login_limiter.REGISTRATION_SECONDS + 1
+    monkeypatch.setattr(login_limiter.time, "monotonic", lambda: later)
+    assert register(client, email="one-more@example.com").status_code == 200
 
 
 def test_successful_login_resets_the_count(client, new_user):
