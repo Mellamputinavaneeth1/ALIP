@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { CalendarDays, ChartLine, ClipboardList, Pencil, Store, ThumbsUp, TrendingUp, Truck } from 'lucide-react';
+import { CalendarDays, ChartLine, House, Pencil, Store, ThumbsUp, TrendingUp, TriangleAlert, Truck } from 'lucide-react';
 import { createShipment, getErrorMessage, getFullDemandAnalysis, getMyStock } from '../services/api';
 import { CropOptions, CropPicture, RegionOptions, count, kg, pricePerKg, rupees, signedRupees, useMarketLists } from '../components/Market';
 import { AnswerArea, Badge, Bar, Card, Choices, Dialog, Empty, Failed, Field, Later, More, Note, Page, SkeletonCards, Tick } from '../components/ui';
@@ -31,10 +31,11 @@ const TruckField = ({ value, kilograms, onChange }) => (
   </Field>
 );
 
-const FACTORS = {
-  demand_gap: 'Demand gap', reliability: 'Broker reliability', price_advantage: 'Price', transport: 'Transport',
-  storage: 'Storage', weather: 'Weather', saturation: 'Free market space',
-};
+// The reasons that the server gives for each place. They do not change the order.
+const FACTS = { market: 'Estimated need', reliability: 'Broker reliability', storage: 'Storage', weather: 'Weather' };
+
+// [name in the account, label]. All of them are subtracted from the sale.
+const COSTS = [['lost_weight', 'Lost weight'], ['commission', 'Commission and fees'], ['truck', 'Truck'], ['handling', 'Loading and unloading']];
 
 // How full a market is and how risky the weather is. The urgency has its own words.
 const RISK = { LOW: 'good', MEDIUM: 'warn', HIGH: 'bad', CRITICAL: 'bad' };
@@ -48,8 +49,25 @@ const Fact = ({ label, note, children }) => <div><dt>{label}</dt><dd>{children}{
 
 /* ── One place ──────────────────────────────────────────── */
 
+/** The same account for a place and for selling at home, line by line. */
+function Account({ place, home }) {
+  const minus = (value) => (value ? `−${rupees(value)}` : '–');
+  return (
+    <div className="table-wrap">
+      <table className="table da-account">
+        <thead><tr><th scope="col">For the whole load</th><th scope="col" className="right">{place.region}</th><th scope="col" className="right">At home</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Sale</th><td className="right">{rupees(place.money.sale)}</td><td className="right">{rupees(home.sale)}</td></tr>
+          {COSTS.map(([name, label]) => <tr key={name}><th scope="row">{label}</th><td className="right">{minus(place.money[name])}</td><td className="right">{minus(home[name])}</td></tr>)}
+        </tbody>
+        <tfoot><tr><th scope="row">Money left</th><td className="right">{rupees(place.money.money_left)}</td><td className="right">{rupees(home.money_left)}</td></tr></tfoot>
+      </table>
+    </div>
+  );
+}
+
 /** The deciding numbers stand in one line, so the places can be compared. Everything else is in the details. */
-function Place({ place, rank, index, best, canShip, onShip }) {
+function Place({ place, result, rank, index, best, canShip, onShip }) {
   const { money, price, weather, saturation } = place;
   return (
     <Card as="article" index={index} className={best ? 'da-place da-best' : 'da-place'}>
@@ -58,36 +76,28 @@ function Place({ place, rank, index, best, canShip, onShip }) {
         <div className="da-name">
           <h3>{place.region}</h3>
           <p className="muted">{place.state}, {Math.round(place.distance_km)} km</p>
-          {best && <Badge tone="good" icon={ThumbsUp}>Best choice today</Badge>}
+          {best && <Badge tone="good" icon={ThumbsUp}>Our suggestion</Badge>}
         </div>
-        <p className="da-cell"><small>Against selling at home</small><strong className="number"><Money value={money.profit} /></strong><small>{money.profit > 0 ? 'after transport' : 'not profitable today'}</small></p>
-        <p className="da-cell"><small>Price there</small><strong className="number">{pricePerKg(price.price_per_kg)}</strong><small>{rupees(money.transport)} transport</small></p>
-        <div className="da-score">
-          <p><strong className="number">{place.score}</strong> of 100 <span className="da-stars" role="img" aria-label={`${place.stars} of 5 stars`}>{'★'.repeat(place.stars)}{'☆'.repeat(5 - place.stars)}</span></p>
-          <Bar share={place.score / 100} />
-        </div>
+        <p className="da-cell"><small>Money left after costs</small><strong className="number">{rupees(money.money_left)}</strong><small>for {kg(result.quantity_kg)}</small></p>
+        <p className="da-cell"><small>Against selling at home</small><strong className="number"><Money value={money.gain} /></strong><small>{money.gain > 0 ? 'after all costs' : 'better to sell at home'}</small></p>
+        <p className="da-cell"><small>Price there</small><strong className="number">{pricePerKg(price.price_per_kg)}</strong><small>{price.source}</small></p>
         {canShip && <button type="button" className={best ? 'btn btn-main' : 'btn'} onClick={onShip}><Truck size={20} aria-hidden="true" /> Send it here</button>}
       </div>
-      <More label="Details and reasons" open={best}>
+      {place.warning && <p className="da-warning"><TriangleAlert size={18} aria-hidden="true" /><span>{place.warning}</span></p>}
+      <More label="Costs and details" open={best}>
+        <Account place={place} home={result.home} />
         <dl className="facts da-facts">
-          <Fact label="Send up to" note={count(place.transport.trucks, `${place.transport.truck_type} truck`)}>{kg(place.quantity_kg)}</Fact>
-          <Fact label="ROI" note="profit for each ₹1 of transport"><span className={toneOf(money.roi)}>{String(money.roi).replace('-', '−')}</span></Fact>
-          {money.profit_after_purchase != null && <Fact label="Profit on what you paid" note="after transport"><Money value={money.profit_after_purchase} /></Fact>}
+          <Fact label="Trip" note={`${count(place.transport.trucks, `${place.transport.truck_type} truck`)}, about ${count(place.travel_days, 'day')}`}>about {place.road_km} km by road</Fact>
+          <Fact label="ROI" note="gain for each ₹1 of truck cost"><span className={toneOf(money.roi)}>{String(money.roi).replace('-', '−')}</span></Fact>
+          {money.profit_after_purchase != null && <Fact label="Profit on what you paid" note="after all costs"><Money value={money.profit_after_purchase} /></Fact>}
           <Fact label="Saturation" note={place.has_listings ? 'from ALIP listings' : 'no listings there yet'}><Level value={saturation} /></Fact>
           <Fact label="Weather risk" note={weather.timing}><Level value={weather.level} /></Fact>
         </dl>
-        <h4 className="da-why">Why this score?</h4>
-        <ul className="da-factors">
-          {place.factors.map((factor) => (
-            <li key={factor.name}>
-              <p><strong>{FACTORS[factor.name]}</strong> <span className="muted">counts {Math.round(factor.weight * 100)}%</span></p>
-              <p className="number">{Math.round(factor.score)}</p>
-              <Bar share={factor.score / 100} />
-              <p className="muted">{factor.reason}</p>
-            </li>
-          ))}
-        </ul>
-        <p className="muted small">Price: {price.source}.</p>
+        <h4 className="da-why">Also worth knowing</h4>
+        <p className="muted small">These points do not change the order.</p>
+        <dl className="da-factors">
+          {Object.entries(FACTS).map(([name, label]) => <div key={name}><dt>{label}</dt><dd>{place.facts[name]}</dd></div>)}
+        </dl>
       </More>
     </Card>
   );
@@ -97,7 +107,7 @@ function Place({ place, rank, index, best, canShip, onShip }) {
 
 function ShipmentDialog({ place, stock, result, truck, onClose, onCreated }) {
   const [form, setForm] = useState({
-    quantity_kg: String(Math.min(stock.remaining_kg, place.room_kg, place.quantity_kg)),
+    quantity_kg: String(Math.min(stock.remaining_kg, result.quantity_kg)),
     receiver_id: place.brokers[0]?.id || '',
     price_per_kg: String(place.price.price_per_kg),
     truck_type: truck,
@@ -153,10 +163,7 @@ function ShipmentDialog({ place, stock, result, truck, onClose, onCreated }) {
           </select>
         </Field>
         <div className="fields">
-          <Field
-            label="Quantity in kg" hint={`You have ${kg(stock.remaining_kg)}.`}
-            error={amount > place.room_kg && `This is more than ${place.region} can take (${kg(place.room_kg)}).`}
-          >
+          <Field label="Quantity in kg" hint={`You have ${kg(stock.remaining_kg)}.`}>
             <input type="number" inputMode="decimal" min="1" max={stock.remaining_kg} step="any" required {...field('quantity_kg')} />
           </Field>
           {receiver && <Field label="Your price per kg in ₹"><input type="number" inputMode="decimal" min="0" step="any" {...field('price_per_kg')} /></Field>}
@@ -174,18 +181,31 @@ function ShipmentDialog({ place, stock, result, truck, onClose, onCreated }) {
 
 /* ── Result ─────────────────────────────────────────────── */
 
-function Plan({ allocation }) {
-  if (!allocation.plan.length) return null;
+/** Selling at home is always one of the choices. */
+function AtHome({ result }) {
+  const { home, source_price: price, suggestion } = result;
   return (
-    <Card title="Suggested plan" icon={ClipboardList}>
-      <ul className="da-plan">
-        {allocation.plan.map((row) => (
-          <li key={row.region}><span><strong className="number">{kg(row.quantity_kg)}</strong> to {row.region}</span><span><Money value={row.profit} /> <small className="muted">against selling at home today</small></span></li>
-        ))}
-        {allocation.not_placed_kg > 0 && <li><span><strong className="number">{kg(allocation.not_placed_kg)}</strong> stays</span><small className="muted">no profitable place among these regions</small></li>}
-      </ul>
-      <p className="muted">Compared with waiting {allocation.wait_days} days and selling at the projected price at home, this plan is worth {signedRupees(allocation.gain_over_waiting)}.</p>
+    <Card title={`Sell at home in ${result.region}`} icon={House} className={suggestion ? undefined : 'da-best'}>
+      {!suggestion && <Badge tone="good" icon={ThumbsUp}>Our suggestion</Badge>}
+      <p><strong className="da-left number">{rupees(home.money_left)}</strong> left for {kg(result.quantity_kg)} at {pricePerKg(price.price_per_kg)}, after commission and lost weight.</p>
+      <p className="muted small">{price.source}</p>
+      {home.profit_after_purchase != null && <p>Profit on what you paid: <strong><Money value={home.profit_after_purchase} /></strong></p>}
     </Card>
+  );
+}
+
+function CostRules({ costs }) {
+  return (
+    <More label="How is the money left calculated?">
+      <p>The price for the weight that arrives, minus commission and fees, the truck, and loading. ALIP uses these values:</p>
+      <ul className="da-out">
+        <li>Commission and fees: {costs.commission_percent}% of the sale</li>
+        <li>Loading and unloading: {rupees(costs.handling_per_100kg)} per 100 kg, only if you send it</li>
+        <li>Lost weight: {costs.market_loss_percent}% at the market, and {costs.road_loss_percent_per_day}% for each day on the road</li>
+        <li>Road: {costs.road_factor} times the straight line. The truck is paid one way.</li>
+      </ul>
+      <p className="muted">These are usual or assumed values, not your real costs. You can change the first two in the form.</p>
+    </More>
   );
 }
 
@@ -195,7 +215,7 @@ function Home({ result }) {
   return (
     <Card title={`The market in ${result.region}`} icon={Store}>
       <dl className="facts da-home">
-        <Fact label="Supply against need" note={`Need: about ${kg(source.threshold_kg)} a day`}>{source.oversupply_ratio}×</Fact>
+        <Fact label="Supply against estimated need" note={`Need: about ${kg(source.threshold_kg)} a day`}>{source.oversupply_ratio}×</Fact>
         <Fact label="On offer" note={`yours ${kg(source.quantity_kg)}, others ${kg(source.other_listings_kg)}`}>{kg(source.supply_kg)}</Fact>
         <Fact label="Price at home" note={result.source_price.source}>{pricePerKg(result.source_price.price_per_kg)}</Fact>
         <Fact label="Unusual supply (Z-score)" note={`${source.z.interpretation} Trend: ${source.trend === 'unknown' ? 'not enough data yet' : source.trend.replace('_', ' ')}.`}>{source.z.z_score == null ? '–' : source.z.z_score.toFixed(1)}</Fact>
@@ -238,21 +258,22 @@ function Projection({ path, region }) {
 }
 
 function Results({ result, stock, onShip }) {
-  const { source, seasonal_context: season, allocation, excluded, destinations } = result;
+  const { source, seasonal_context: season, suggestion, excluded, destinations } = result;
   const near = excluded.filter((place) => !place.too_far);
   const far = excluded.length - near.length;
-  const best = allocation.plan[0]?.region;  // the first place in this order that earns something
   return (
     <div className="stack">
-      <Note tone={source.oversupplied ? 'warn' : 'good'} title={source.oversupplied ? 'More supply than need at home' : 'No oversupply at home'}><p>{result.message}</p></Note>
-      <Plan allocation={allocation} />
+      <Note tone={source.oversupplied ? 'warn' : 'good'} title={source.oversupplied ? 'More supply than the estimated need at home' : 'No oversupply at home'}><p>{result.message}</p></Note>
+      <AtHome result={result} />
 
       <div className="da-title">
         <h2 className="section-title">Where to send it</h2>
-        {destinations.length > 0 && <p className="muted">Distances are straight lines, so the road is longer.{!stock && ' To create a shipment, choose a crop that you bought.'}</p>}
+        {destinations.length > 0 && <p className="muted">The place with the most money left after all costs comes first. Most prices are approximate state prices from one day, not live prices, so ask for the price before you send a truck.</p>}
+        {destinations.length > 0 && !stock && <p className="muted">To create a shipment, choose a crop that you bought.</p>}
+        <CostRules costs={result.costs} />
       </div>
       {destinations.length === 0 && <Card><Empty icon={TrendingUp} title="No region within 500 km is suitable right now" /></Card>}
-      {destinations.map((place, index) => <Place key={place.region} place={place} rank={index + 1} index={index} best={place.region === best} canShip={Boolean(stock)} onShip={() => onShip(place)} />)}
+      {destinations.map((place, index) => <Place key={place.region} place={place} result={result} rank={index + 1} index={index} best={place.region === suggestion} canShip={Boolean(stock)} onShip={() => onShip(place)} />)}
       {excluded.length > 0 && (
         <More label={`${count(excluded.length, 'region')} left out`}>
           <ul className="da-out">
@@ -282,13 +303,14 @@ function Results({ result, stock, onShip }) {
 const OTHER = 'other';
 const fromStock = (item) => ({ region: item.region, crop: item.crop, quantity: String(item.remaining_kg), bought: item.price_per_kg ? String(item.price_per_kg) : '' });
 const NOTHING = { region: '', crop: '', quantity: '', bought: '' };
+const OWN_COSTS = { truck: '', commission: '', handling: '' };  // empty: the usual values
 
 export default function DemandAnalysis() {
   const [params] = useSearchParams();
   const lists = useMarketLists();
   const stock = useLoad(getMyStock);
   const [chosen, setChosen] = useState('');       // a listing id, or OTHER
-  const [form, setForm] = useState({ ...NOTHING, truck: '' });
+  const [form, setForm] = useState({ ...NOTHING, ...OWN_COSTS });
   const [answer, setAnswer] = useState(null);     // { result, item, truck } or { error }
   const [comparing, setComparing] = useState(false);
   const [target, setTarget] = useState(null);     // the place of the new shipment
@@ -300,6 +322,7 @@ export default function DemandAnalysis() {
     try {
       const { data } = await getFullDemandAnalysis(values.region, values.crop, values.quantity, {
         truck_type: values.truck || cheapestTruck(Number(values.quantity)), ...(values.bought && { bought_at: values.bought }),
+        ...(values.commission !== '' && { commission_percent: values.commission }), ...(values.handling !== '' && { handling_per_100kg: values.handling }),
       });
       setAnswer({ result: data, item, truck: values.truck });
     } catch (error) {
@@ -318,7 +341,7 @@ export default function DemandAnalysis() {
     const first = linked || items[0];
     setChosen(first ? first.listing_id : OTHER);
     if (!first) return;
-    const values = { ...fromStock(first), truck: '' };
+    const values = { ...fromStock(first), ...OWN_COSTS };
     setForm(values);
     if (linked) compare(values, linked);
   }, [items, wanted, compare]);
@@ -327,14 +350,14 @@ export default function DemandAnalysis() {
     const item = items.find((entry) => entry.listing_id === id);
     setChosen(id);
     setAnswer(null);
-    setForm({ ...(item ? fromStock(item) : NOTHING), truck: form.truck });
+    setForm({ ...form, ...(item ? fromStock(item) : NOTHING) });
   };
   const field = (name) => ({ value: form[name], onChange: (event) => setForm({ ...form, [name]: event.target.value }) });
   const item = items?.find((entry) => entry.listing_id === chosen);
   const sendable = items?.find((entry) => entry.listing_id === answer?.item?.listing_id);  // gone when all of it is in shipments
 
   return (
-    <Page title="Find the best market" intro="ALIP compares the places within 500 km: price, transport, need, weather and brokers.">
+    <Page title="Find the best market" intro="ALIP compares the places within 500 km by the money left after all costs.">
       {stock.error ? <Failed what="The crops you bought" error={stock.error} onRetry={stock.reload} /> : !items ? <SkeletonCards count={1} lines={5} className="" /> : (
         <form className="card form rise" onSubmit={(event) => { event.preventDefault(); compare(form, item); }}>
           {items.length > 0 && (
@@ -361,6 +384,8 @@ export default function DemandAnalysis() {
             <Field label="Quantity in kg"><input type="number" inputMode="decimal" min="1" max="500000" step="any" required {...field('quantity')} /></Field>
             <Field label="You paid per kg in ₹"><input type="number" inputMode="decimal" min="0" step="any" placeholder="Optional" {...field('bought')} /></Field>
             <TruckField value={form.truck} kilograms={Number(form.quantity) || 0} onChange={(truck) => setForm({ ...form, truck })} />
+            <Field label="Commission and fees in %"><input type="number" inputMode="decimal" min="0" max="30" step="any" placeholder="Usual: 7" {...field('commission')} /></Field>
+            <Field label="Loading in ₹ per 100 kg"><input type="number" inputMode="decimal" min="0" max="1000" step="any" placeholder="Usual: 30" {...field('handling')} /></Field>
           </div>
           <button className="btn btn-main btn-big" disabled={comparing}>{comparing ? 'Comparing…' : 'Compare the markets'}</button>
         </form>

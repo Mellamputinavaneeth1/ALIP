@@ -1,7 +1,8 @@
 """
-How much each of the seven factors changes the order of the markets.
+How much each of the seven factors changed the order of the markets in ALIP's
+former ranking (ml/seven_factors.py). The app now ranks by money left after costs.
 
-The cases are real rankings from the app, one for each region and crop below,
+The cases are rankings with the state prices of the app, one for each region and crop below,
 with an empty platform: no invented listings, brokers or weather. A factor that
 has the same value everywhere cannot change the order. That is a result too: it
 shows which factors depend on people using ALIP.
@@ -15,22 +16,27 @@ import statistics
 
 from scipy.stats import kendalltau
 
-from services import market_ranking_service
-from services.market_ranking_service import WEIGHTS
+from config.clock import india_today
+from ml import seven_factors
+from ml.seven_factors import WEIGHTS
+from services.market_ranking_service import region_price
 
 CASES = [(region, crop) for region in ("Guntur", "Warangal", "Nashik", "Indore", "Coimbatore")
          for crop in ("tomato", "onion", "rice", "maize")]
 QUANTITY_KG = 20_000
+NO_WEATHER_SCORE = 50                # what the app used without a forecast
 CHANGES = (-0.5, -0.25, 0.25, 0.5)
 
 
-async def collect_cases() -> list[dict]:
+def collect_cases() -> list[dict]:
     """One {region: {factor: score}} for each case with at least three markets."""
     cases = []
     for region, crop in CASES:
-        result = await market_ranking_service.rank_destinations(region, crop, QUANTITY_KG, "", "large", top_n=51)
-        places = {place["region"]: {factor["name"]: factor["score"] for factor in place["factors"]}
-                  for place in result["destinations"]}
+        prices = {name: region_price(name, crop, {}, india_today())["price_per_kg"]
+                  for name in [region, *seven_factors.places_near(region)]}
+        ranked = seven_factors.rank(region, crop, prices.pop(region), prices, QUANTITY_KG, "large",
+                                    weather=NO_WEATHER_SCORE)
+        places = {place["region"]: place["scores"] for place in ranked}
         if len(places) >= 3:
             cases.append({"region": region, "crop": crop, "places": places})
     return cases
@@ -71,5 +77,5 @@ def study(cases: list[dict]) -> dict:
     }
 
 
-async def run_study() -> dict:
-    return study(await collect_cases())
+def run_study() -> dict:
+    return study(collect_cases())

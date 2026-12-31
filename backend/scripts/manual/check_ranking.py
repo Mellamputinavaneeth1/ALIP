@@ -15,8 +15,8 @@ async def main():
         result = await rank_destinations(region, crop, quantity, broker_id="")
         print(f"\n=== {quantity} kg of {crop} in {region} ===\n{result['message']}")
         for place in result["destinations"]:
-            print(f"  {place['score']:3} {place['region']:15} {place['distance_km']:4.0f} km  "
-                  f"profit {place['money']['profit']:>8,} rupees")
+            print(f"  {place['region']:15} {place['distance_km']:4.0f} km  "
+                  f"{place['money']['gain']:>+9,} rupees against home")
 
 
 asyncio.run(main())

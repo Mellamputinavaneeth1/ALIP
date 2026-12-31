@@ -129,7 +129,7 @@ function Diagnosis({ result }) {
       <Note tone="warn" title="A photo cannot prove a disease">
         <p>
           {result.disclaimer}
-          {result.field_tested && tested && ` In our test with field photos, ${tested.right} of ${tested.photos} answers like this were right.`}
+          {result.field_tested && tested && ` In our test with field photos, ${tested.right} of ${tested.photos} answers like this were right, when the right crop was chosen.`}
           {!result.field_tested && ' This result was not tested on field photos.'}
         </p>
       </Note>

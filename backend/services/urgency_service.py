@@ -183,7 +183,7 @@ def compute_urgency(
 
     parts: list[str] = [
         f"{crop.capitalize()} ({perish_desc})",
-        f"at {oversupply_ratio:.1f} times the daily need",
+        f"at {oversupply_ratio:.1f} times the estimated daily need",
     ]
     if z_score is not None:
         parts.append(f"+ Z-score {z_score:.1f} ({_z_score_description(z_score)})")

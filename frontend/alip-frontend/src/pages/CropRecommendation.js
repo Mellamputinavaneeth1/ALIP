@@ -103,7 +103,6 @@ function Crop({ rec, factors, index }) {
           <div><dt>Time to harvest</dt><dd>{facts.duration_days}</dd></div>
           <div><dt>Good temperature</dt><dd>{facts.ideal_temp}</dd></div>
           <div><dt>Good soil pH</dt><dd>{facts.ideal_ph}</dd></div>
-          <div><dt>Demand</dt><dd>{facts.market_demand}</dd></div>
         </dl>
         <p className="crop-tip">{facts.tips}</p>
         <p className="crop-tip"><strong>Fertilizer:</strong> {facts.fertilizer_hint}</p>

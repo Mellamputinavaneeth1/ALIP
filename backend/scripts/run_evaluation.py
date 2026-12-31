@@ -103,7 +103,7 @@ def run_evaluations():
     print("Running Ablation Study...")
     try:
         print(" - full ablation study")
-        report["ablation_study"] = asyncio.run(run_study())
+        report["ablation_study"] = run_study()
     except Exception as e:
         print(f"Error in ablation study: {e}")
         report["ablation_study"]["error"] = str(e)
