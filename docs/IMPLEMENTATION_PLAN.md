@@ -16,7 +16,7 @@ Every module has code, and much of it is good. The main problems are missing lin
 | 0 | Setup and shared parts | Done | The frontend builds with Node.js 26 |
 | 1 | Authentication | Done | Not tried with a real MongoDB database |
 | 2 | Crop recommendation | Done, except sourced soil data | Soil and rainfall are unsourced estimates, so results by location are weak |
-| 3 | Disease detection | In progress | A new model is being prepared. Until it is tested, the app gives no diagnosis |
+| 3 | Disease detection | Built, model below target | 68.4% of the answers on field photos were right (target 70%), so the app gives no "likely" results and names no products |
 | 4 | Weather advisory | Done | Live weather and Gemini have not been tried with real keys |
 | 5 | Market operations | Done | Not tried with a real MongoDB database. Some limits still need agreement |
 | 6 | Notifications | Done | Not tried with a real MongoDB database or live weather |
@@ -200,8 +200,8 @@ A module is done only when its acceptance checks pass, its automated tests pass,
 - [x] 3.1 **Do first:** if the model file is missing or does not load, return "service unavailable". Never predict with untrained weights.
 - [x] 3.2 Settle D1 (EfficientNet-B0, 20 classes) and check the model file's checksum on load.
 - [x] 3.3 Prepare the photos: split by leaf before augmentation, and keep look-alike photos in one part.
-- [ ] 3.4 Train the model with laboratory and field photos.
-- [ ] 3.5 Choose the limits on validation photos. Test once, and report field and laboratory results separately.
+- [x] 3.4 Train the model with laboratory and field photos.
+- [x] 3.5 Choose the limits on validation photos. Test once, and report field and laboratory results separately.
 - [x] 3.6 Return 422 with a helpful message for unclear photos. Limit file size and type.
 - [x] 3.7 Link scans to the logged-in farmer, and remove the "show anyone's scans" fallback (done in Module 1).
 - [x] 3.8 Correct the advice for each disease from India's official lists, also in the weather module.
@@ -209,6 +209,8 @@ A module is done only when its acceptance checks pass, its automated tests pass,
 - [x] 3.10 Build the result screens with the safety list and call buttons, also for phone size.
 - [ ] 3.10b Check the camera and the call buttons on a real phone.
 - [x] 3.11 Add "Was this right?" for a farmer's own scans.
+- [ ] 3.12 Improve the model: add pictures without leaves and more field photos to the training. Use new field photos for the next test, because PlantDoc's test part has been used.
+- [ ] 3.13 Ask an agriculture expert to check the advice.
 
 **Details:** [DISEASE_DETECTION_PLAN.md](DISEASE_DETECTION_PLAN.md) describes the pipeline, the screens, the precautions, the tests and the build order.
 
@@ -461,7 +463,7 @@ A module is done only when its acceptance checks pass, its automated tests pass,
 
 **Result**
 
-- **Journey (8.1):** `tests/test_final.py` follows Section 5.3 from crop choice to a rated delivery. The journey was also followed in a browser with sample data and sample weather, up to the accepted shipment. Disease detection only shows its "not available" message, because the model is missing.
+- **Journey (8.1):** `tests/test_final.py` follows Section 5.3 from crop choice to a rated delivery. The journey was also followed in a browser with sample data and sample weather, up to the accepted shipment. At that time disease detection only showed its "not available" message. Its result pages were checked in a browser in Module 3.
 - **Security (8.2):** existing tests cover login, roles and ownership for every address. New in this phase:
   - Requests above 100 KB and photos above 10 MB or 40 megapixels are refused.
   - Without the trained model there is no diagnosis. Before, the app used random weights.
@@ -476,7 +478,16 @@ A module is done only when its acceptance checks pass, its automated tests pass,
 
 ---
 
-## 12. Main risks
+## 12. Screens for farmers and brokers
+
+- [x] All 15 screens rebuilt with one shared look, a menu for each role, and animations with a purpose.
+- [ ] Check the screens, the camera and the call buttons on a real phone.
+
+**Details:** [UI_PLAN.md](UI_PLAN.md)
+
+---
+
+## 13. Main risks
 
 | Risk | What to do |
 |---|---|

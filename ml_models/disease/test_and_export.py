@@ -26,6 +26,8 @@ sys.path.insert(0, str(BACKEND))
 from services.disease_decision import OTHER, crop_of, decide  # noqa: E402  the same code as in the app
 
 ANSWER_FROM, LIKELY_FROM = 0.70, 0.80  # wanted share of right answers for "possible" and "likely"
+# Needed on the field test. If one is missed, the app gives no "likely" results and names no products.
+NEEDED = {"right when answered": 0.70, "photos answered": 0.40, "other plants refused": 0.80}
 
 
 def fit_temperature(logits: torch.Tensor, right: torch.Tensor) -> float:
@@ -127,11 +129,19 @@ def main() -> None:
     if chosen.validation_only:
         return
 
-    tests = {}
-    for title, part in (("laboratory", "test"), ("field", "field_test"), ("project_photos", "own")):
-        logits, right = run(part)
-        tests[title] = measure(chance(logits), right, names, low, high)
-        show("TEST " + title, tests[title])
+    runs = {title: run(part) for title, part in (("laboratory", "test"), ("field", "field_test"), ("project_photos", "own"))}
+    test_all = lambda likely: {title: measure(chance(logits), right, names, low, likely) for title, (logits, right) in runs.items()}
+    tests = test_all(high)
+    reached = dict(zip(NEEDED, (tests["field"]["app"]["answered"]["accuracy"], tests["field"]["app"]["share_answered"],
+                                tests["field"]["other_plants"]["refused"])))
+    missed = [name for name, value in NEEDED.items() if reached[name] < value]
+    not_used = None
+    if missed:
+        not_used = {"limit": high, **tests["field"]["app"]["likely"]}
+        high, tests = None, test_all(None)
+        print("MISSED:", missed, "so the app gives no likely results")
+    for title, result in tests.items():
+        show("TEST " + title, result)
     for name, row in tests["field"]["per_class"].items():
         print(f"   {name:32} {row}")
 
@@ -144,6 +154,7 @@ def main() -> None:
         "version": f"efficientnet_b0_{datetime.date.today():%Y%m%d}",
         "sha256": hashlib.sha256((DATA / "disease_model.pt").read_bytes()).hexdigest(),
         "classes": names, "temperature": temperature, "min_confidence": low, "likely_confidence": high,
+        "field_check": {"needed": NEEDED, "reached": reached, "missed": missed, "likely_not_used": not_used},
         # Small groups say too little to be shown
         "shown_to_user": {level: {key: tests["field"]["app"][level][key] for key in ("photos", "right")}
                           for level in ("likely", "possible") if tests["field"]["app"][level]["photos"] >= 20},

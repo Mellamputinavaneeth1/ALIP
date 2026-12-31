@@ -47,6 +47,10 @@ MIN_SIDE, SMALL = 150, 224   # pixels. The model sees 224, so smaller photos get
 # only add a hint. A smooth, healthy leaf can look blurred to such a check.
 DARK, BRIGHT, BLURRED = 40, 235, 25
 
+# Spread of the brightness. The lowest of 5,593 leaf photos was 10.6. The model gives
+# even a white picture a disease name, so plain pictures never reach it.
+PLAIN = 8
+
 MESSAGES = {
     "unclear": "We cannot tell from this photo.",
     "other_plant": "We cannot check this plant yet. ALIP knows leaves of tomato, potato, corn and pepper.",
@@ -105,6 +109,10 @@ def photo_problems(image: Image.Image) -> list[str]:
     edges = grey[1:-1, :-2] + grey[1:-1, 2:] + grey[:-2, 1:-1] + grey[2:, 1:-1] - 4 * grey[1:-1, 1:-1]
     found = {"small": min(image.size) < SMALL, "dark": grey.mean() < DARK, "bright": grey.mean() > BRIGHT, "blurred": edges.var() < BLURRED}
     return [name for name, problem in found.items() if problem]
+
+
+def is_plain(image: Image.Image) -> bool:
+    return np.asarray(image.convert("L").resize((256, 256)), dtype=np.float32).std() < PLAIN
 
 
 def classify(image: Image.Image) -> dict[str, float]:
@@ -194,12 +202,13 @@ async def predict_disease(data: bytes, crop: str, location: str | None = None) -
         return _failure(400, str(error))
     try:
         problems = await asyncio.to_thread(photo_problems, image)
-        chances = await asyncio.to_thread(classify, image)
+        plain = await asyncio.to_thread(is_plain, image)
+        chances = {} if plain else await asyncio.to_thread(classify, image)
     except Exception:
         logger.exception("Disease detection failed")  # details stay in the log
         return _failure(500, "This is not about your crop or your photo. Please try again.")
 
-    decision = decide(chances, crop, INFO["min_confidence"], INFO.get("likely_confidence"))
+    decision = {"outcome": "unclear"} if plain else decide(chances, crop, INFO["min_confidence"], INFO.get("likely_confidence"))
     answer = {"success": True, "outcome": decision["outcome"], "photo_problems": problems,
               "helpline": disease_guide.HELPLINE, "model_version": INFO["version"]}
     if decision["outcome"] in MESSAGES:

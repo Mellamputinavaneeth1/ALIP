@@ -122,7 +122,7 @@ The results go to `backend/evaluation/` and the figures to `backend/journal_figu
 
 ## Known limits
 
-- **Disease detection does not work yet.** The trained model, `ml_models/multicrop_model_v2.pt`, is not in the repository. Until it is added, the app says so and gives no diagnosis.
+- **Disease detection is often wrong on real photos.** In the test, 68% of its answers on field photos were right, against 99% on laboratory photos. So the app shows every result as a possibility, names no chemical products and advises farmers to ask an expert. It can also give a picture without a leaf a disease name. Details: `ml_models/disease/README.md`.
 - **Crop recommendations by location are rough.** Soil and rainfall values are estimates without a recorded source. A high model probability does not make a result reliable.
 - The District History tab covers 8 states and uses crop records up to 2014.
 - Before putting the app online: there is no limit on new registrations, failed logins are counted per server process, and the API documentation at `/docs` is public.

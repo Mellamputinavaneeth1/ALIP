@@ -14,9 +14,11 @@ needs_model = pytest.mark.skipif(disease_service.MODEL is None, reason="data/dis
 CROPS = ("tomato", "potato", "corn", "pepper")
 
 
-def photo(size=(300, 300), kind="PNG", color="green", exif=None):
+def photo(size=(300, 300), kind="PNG", color=None, exif=None):
+    """A picture of one colour, or with a pattern."""
     data = io.BytesIO()
-    Image.new("RGB", size, color).save(data, kind, **({"exif": exif} if exif else {}))
+    image = Image.new("RGB", size, color) if color else Image.effect_noise(size, 60).convert("RGB")
+    image.save(data, kind, **({"exif": exif} if exif else {}))
     return data.getvalue()
 
 
@@ -59,6 +61,7 @@ def test_a_likely_disease_comes_with_products_and_the_safety_list(client, new_us
 
     mine = client.get("/disease/active-scans/Guntur", headers=farmer["headers"]).json()["scans"]
     assert [scan["scan_id"] for scan in mine] == [result["scan_id"]]
+    assert mine[0]["created_at"].endswith("+00:00")  # without a time zone the app shows the wrong day
     assert client.get("/disease/active-scans/all", headers=new_user("farmer")["headers"]).json()["count"] == 0
 
 
@@ -186,6 +189,12 @@ def test_photo_hints():
     assert "small" in disease_service.photo_problems(Image.new("RGB", (900, 200)))
     noise = Image.effect_noise((900, 700), 60).convert("RGB")
     assert disease_service.photo_problems(noise) == []
+
+
+def test_plain_pictures_are_unclear(client, farmer, answer):
+    answer(tomato_late_blight=1.0)
+    result = send(client, farmer, photo(color="white")).json()
+    assert result["outcome"] == "unclear" and "disease" not in result
 
 
 # --- Advice ------------------------------------------------------------------

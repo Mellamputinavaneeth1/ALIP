@@ -174,6 +174,18 @@ The pregnancy advice comes from a US source. The poison number is on the AIIMS p
 
 If a value is missed, improve the training first. If it is still missed, the app gives no "likely" results and the report says why. Test photos are not used to try again.
 
+**Result on 31 December 2026**
+
+| Check on field photos | Needed | Reached |
+|---|---|---|
+| Accuracy when answered | 70% | **68.4%** (78 of 114), missed |
+| Photos answered | 40% | 89.1% |
+| Other plants refused | 80% | 98.8% |
+
+Two models were trained and compared on validation photos before the test. Because the target was missed, the export script switched off "likely" results, so the app names no products. Without that rule, 44 of 54 "likely" answers (81%) would have been right. Replacing plain backgrounds was not tried.
+
+The model also gives pictures without leaves a disease name. The app refuses only plain pictures so far.
+
 ## 9. Build order
 
 | Step | Work | Files | Finished when |
@@ -195,14 +207,14 @@ If a value is missed, improve the training first. If it is still missed, the app
 
 ## 10. Checks before commit
 
-- [ ] Without the model file, or with a changed file, there is no diagnosis.
-- [ ] Class list, model output and advice table match.
-- [ ] Each outcome has a test: likely, possible, healthy, unclear, other plant, wrong crop, failure.
-- [ ] A "possible" result never shows a chemical.
-- [ ] A named ingredient always comes with the safety list, its source and the list's date.
-- [ ] No doses, yield loss or recovery times appear anywhere.
-- [ ] Antibiotics are never named.
-- [ ] A farmer sees and rates only their own scans.
-- [ ] Field and laboratory results are shown separately, and one script repeats them.
-- [ ] The whole path works in a browser at phone size.
-- [ ] All other tests still pass.
+- [x] Without the model file, or with a changed file, there is no diagnosis.
+- [x] Class list, model output and advice table match.
+- [x] Each outcome has a test: likely, possible, healthy, unclear, other plant, wrong crop, failure.
+- [x] A "possible" result never shows a chemical.
+- [x] A named ingredient always comes with the safety list, its source and the list's date.
+- [x] No doses, yield loss or recovery times appear anywhere.
+- [x] Antibiotics are never named.
+- [x] A farmer sees and rates only their own scans.
+- [x] Field and laboratory results are shown separately, and one script repeats them.
+- [x] The whole path works in a browser at phone size.
+- [x] All other tests still pass.

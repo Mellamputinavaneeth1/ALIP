@@ -5,7 +5,7 @@
 >
 > | This report says | Finished system |
 > |---|---|
-> | Disease detection works | The trained EfficientNet-B0 file is missing. The app gives no diagnosis until it is added |
+> | Disease detection works | A new EfficientNet-B0 model (31 December 2026) gave right answers for 68% of field photos and 99% of laboratory photos. The app shows results only as possibilities and names no products |
 > | Unusual supply from Z 1.0 and 2.0 | Levels start at 1.5, 2.5 and 3.5 |
 > | Live or real-time market data, high returns | Prices are entered by hand (29 December 2026). Demand is estimated. No returns were measured |
 > | 45+ mandis | 51 regions, with straight-line distances |

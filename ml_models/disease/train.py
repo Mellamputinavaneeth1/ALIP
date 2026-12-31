@@ -75,7 +75,7 @@ def change(batch: torch.Tensor) -> torch.Tensor:
         small = F.interpolate(batch[soft], random.choice((72, 96, 128)), mode="bilinear", antialias=True, align_corners=False)
         batch[soft] = F.interpolate(small, SIZE, mode="bilinear", align_corners=False)
     batch = batch + torch.randn_like(batch) * one(0, 0.04)
-    for number in torch.flatnonzero(rand(0, 1) < 0.25).tolist():  # something covers a part
+    for number in (rand(0, 1) < 0.25).nonzero().flatten().tolist():  # something covers a part
         high, wide = random.randint(20, 80), random.randint(20, 80)
         top, left = random.randint(0, SIZE - high), random.randint(0, SIZE - wide)
         batch[number, :, top:top + high, left:left + wide] = torch.rand(3, 1, 1, device=device)
@@ -97,7 +97,7 @@ def main() -> None:
     options.add_argument("--name", default="final")
     options.add_argument("--epochs", type=int, default=14)
     options.add_argument("--batch", type=int, default=64)
-    options.add_argument("--field", type=float, default=0.4, help="share of field photos in training, where a class has some")
+    options.add_argument("--field", type=float, default=0.65, help="share of field photos in training, where a class has some")
     options.add_argument("--rate", type=float, default=6e-4)
     options.add_argument("--steps", type=int, default=0, help="stop early, for a quick test")
     chosen = options.parse_args()

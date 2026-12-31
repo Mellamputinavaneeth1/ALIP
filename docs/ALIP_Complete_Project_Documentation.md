@@ -287,7 +287,7 @@ Responsibilities:
 - Regional supply and market-analysis views.
 - Notifications and shipment information.
 
-The interface uses component-based development, CSS glassmorphism styling, Recharts for data visualization, Framer Motion for animations, and Lucide React icons.
+The interface uses component-based development, its own CSS for one shared look, Recharts for data visualization, Framer Motion for animations, and Lucide React icons. Farmers get a menu within reach of the thumb and answers before numbers. Brokers get more numbers side by side. Animations only show what is happening or what has changed. [UI_PLAN.md](UI_PLAN.md) describes every screen and animation.
 
 React Router provides navigation and protected routes. A user's role determines which dashboard and functionality they can access.
 
@@ -531,7 +531,7 @@ Several plant diseases have visually similar symptoms. Farmers may incorrectly i
 
 ### Current status
 
-The trained model file is missing. Until it is added, the app says that disease detection is not available and gives no diagnosis.
+A new model was trained and tested on 31 December 2026. On field photos, 68.4% of the app's answers were right. That is just below the project's own target of 70%, so the app says "This may be…" for every result and never names a chemical product. Section 18.2 has all results.
 
 ### Proposed solution
 
@@ -564,7 +564,10 @@ These techniques reduce computational requirements compared with heavier convolu
 
 ### Dataset
 
-The detailed methodology identifies the PlantVillage dataset as the primary foundation for disease detection.
+- **PlantVillage:** single leaves on a plain background, photographed in a laboratory.
+- **PlantDoc** (Singh and others, 2020, CC BY 4.0): photos from fields and the web.
+
+Photos of the same leaf, and photos that look the same, are never in both training and test.
 
 ### Image preprocessing methodology
 
@@ -597,17 +600,19 @@ The model produces scores for each supported class. The softmax function convert
 P(y_i)=\frac{e^{z_i}}{\sum_j e^{z_j}}
 \]
 
-The predicted disease is the class with the highest probability. A photo with a low probability is refused.
+The farmer first chooses the crop. Only the classes of that crop are then compared. The app gives no answer if the photo fits another crop or plant better, or if the probability is low.
 
 ### Treatment and prevention
 
-After predicting the disease, the system retrieves relevant information from its treatment database:
+After predicting the disease, the system shows information from its advice table:
 
-- Disease name.
-- Confidence.
-- Severity.
-- Suggested treatment.
+- Disease name, and how sure the app is.
+- Signs that the farmer can check, also for similar diseases.
+- What to do now, and how soon to ask an expert.
 - Preventive measures.
+- The number of the Kisan Call Centre.
+
+The table also has products from India's official list, with a safety list. They are shown only for "likely" results, which are switched off at present. No agriculture expert has checked the advice yet.
 
 ### Gemini AI enhancement
 
@@ -1532,9 +1537,11 @@ PlantVillage-based datasets contain many controlled images. Actual field images 
 - Partially visible diseases.
 - Different image quality.
 
-A model performing well on the dataset may not perform equally well in real agricultural environments. An earlier model reached 97.34% on PlantVillage but only 7 of 15 (46.7%) on real field photos.
+A model performing well on the dataset may not perform equally well in real agricultural environments. The current model shows this clearly: 98.6% of the app's answers were right on laboratory photos, but only 68.4% on field photos.
 
-**Improvement:** Evaluate using independently collected field images.
+The model also never saw pictures without leaves. It can give a chart or a logo a disease name.
+
+**Improvement:** Collect field photos from India with labels from an expert, and train with pictures that show no leaf.
 
 ## 13.3 Demand threshold dataset
 
@@ -1580,7 +1587,7 @@ The original design differs from the finished system in these points. This docum
 
 | Topic | Original design | Finished system |
 |---|---|---|
-| Disease model | MobileNetV2, 10 classes | EfficientNet-B0, 20 classes. Its trained file is missing, so the app gives no diagnosis |
+| Disease model | MobileNetV2, 10 classes | EfficientNet-B0, 20 classes, newly trained in December 2026 |
 | Demand data | 56 samples | 510 rows (51 regions, 10 crops), estimated from population and use per person |
 | Demand model inputs | Crop, season, region type, population density, market size, month | Season and month left out, because no source gives demand by month. Population and use per person added |
 | Regions | 45 | 51 |
@@ -1605,7 +1612,7 @@ The main problem we identified is that existing agricultural solutions generally
 
 To address this, we designed a dual-dashboard system supporting farmers and brokers.
 
-The farmer dashboard contains three major intelligence features. First, a Random Forest-based crop recommendation engine analyzes soil nutrient values, pH, temperature, humidity, and seasonal rainfall to recommend suitable crops. Second, an EfficientNet-B0 deep-learning model is designed to identify plant diseases from leaf images. Its trained file is still missing, so this part cannot be shown yet. Third, a weather advisory engine uses weather forecasts and agricultural decision rules to recommend suitable timings for irrigation, spraying, harvesting, and other farming activities.
+The farmer dashboard contains three major intelligence features. First, a Random Forest-based crop recommendation engine analyzes soil nutrient values, pH, temperature, humidity, and seasonal rainfall to recommend suitable crops. Second, an EfficientNet-B0 deep-learning model is designed to identify plant diseases from leaf images. About 68% of its answers on field photos were right, so the app presents each result as a possibility and advises farmers to ask an expert. Third, a weather advisory engine uses weather forecasts and agricultural decision rules to recommend suitable timings for irrigation, spraying, harvesting, and other farming activities.
 
 The broker dashboard focuses on agricultural distribution. Farmers can create crop listings, and brokers can monitor the available supply across different regions.
 
@@ -1619,7 +1626,7 @@ The overall objective is to connect agricultural production with market distribu
 
 ## 15.2 Short explanation
 
-ALIP is an integrated agricultural decision-support platform with separate dashboards for farmers and brokers. It uses Random Forest for crop recommendations, EfficientNet-B0 for plant disease detection (trained file still missing), and weather-based rules for agricultural advisory. Farmers can list harvested crops, while brokers can monitor regional supply and use an advanced demand-analysis engine to evaluate alternative markets. That engine combines demand prediction, anomaly detection, urgency, price projection, transportation cost, weather risk, broker reliability, and seasonal context to rank potential destinations. The overall goal is to connect agricultural production with market distribution.
+ALIP is an integrated agricultural decision-support platform with separate dashboards for farmers and brokers. It uses Random Forest for crop recommendations, EfficientNet-B0 for plant disease detection, and weather-based rules for agricultural advisory. Farmers can list harvested crops, while brokers can monitor regional supply and use an advanced demand-analysis engine to evaluate alternative markets. That engine combines demand prediction, anomaly detection, urgency, price projection, transportation cost, weather risk, broker reliability, and seasonal context to rank potential destinations. The overall goal is to connect agricultural production with market distribution.
 
 ---
 
@@ -1734,7 +1741,23 @@ With a random error of 10% of each input's standard deviation, accuracy falls to
 
 ## 18.2 Plant disease detection
 
-There is no result for the final system, because the trained model file is missing. For an earlier model, 97.34% was reported on PlantVillage, but only 7 of 15 real field photos (46.7%) were classified correctly. Report both numbers together.
+| | Laboratory photos (PlantVillage) | Field photos (PlantDoc) |
+|---|---|---|
+| Test photos of our crops | 2,995 | 128 |
+| Model alone, all 20 classes: accuracy | 98.4% | 56.3% |
+| Model alone: macro F1 | 0.984 | 0.557 |
+| App, right crop chosen: got an answer | 99.9% | 89.1% |
+| App, right crop chosen: right when answered | 98.6% | **68.4%** (78 of 114) |
+| Leaves of other plants refused | 99.5% | 98.8% |
+
+On the 15 project photos, 10 answers were right, 3 were wrong and 2 photos got no answer.
+
+Always report the laboratory and field results together. Weak points:
+
+- The field test is small, so its result can be off by about 9 points in either direction.
+- It has no photos of healthy corn, healthy potato, target spot and spider mites.
+- The most common mistakes are between diseases that look alike, such as early and late blight on potato.
+- For an earlier model, 97.34% was reported on PlantVillage, but only 7 of the 15 project photos (46.7%) were right. Its file is missing, so it cannot be tested again.
 
 ## 18.3 Demand model
 

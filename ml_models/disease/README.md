@@ -32,6 +32,22 @@ python ml_models/disease/test_and_export.py --name final
 
 Compare models with `--validation-only`. The last command reads the test photos, so run it once, for the chosen model.
 
+Two models were compared on 31 December 2026: 40% field photos in training (138 of 230 field validation photos right) and 65% (144 of 230). The second was chosen. The difference is small and can be chance.
+
+## Result
+
+| | Laboratory test | Field test |
+|---|---|---|
+| Photos of our crops | 2,995 | 128 |
+| Plain model, all 20 classes | 98.4% | 56.3% |
+| App, crop chosen: got an answer | 99.9% | 89.1% |
+| App, crop chosen: right when answered | 98.6% | **68.4%** (78 of 114) |
+| Leaves of other plants refused | 99.5% (267 photos) | 98.8% (108 photos) |
+
+- The field result is below the 70% that the plan asks for. So the app says "This may be" for every result and names no products.
+- No field test photos exist for healthy corn, healthy potato, target spot and spider mites.
+- "Other plants" means leaves. The model never saw pictures without leaves, and can give a chart or a logo a disease name. The app refuses only plain pictures.
+
 ## How the test stays honest
 
 - Photos of the same leaf, and photos that look the same, are never in both training and test.
