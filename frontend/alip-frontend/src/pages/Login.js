@@ -1,99 +1,42 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
-import { getErrorMessage, loginUser } from '../services/api';
+import { Link } from 'react-router-dom';
+import AuthShell, { PasswordField } from '../components/AuthShell';
+import { Field, Note } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
-import AuthShell from '../components/AuthShell';
-import toast from 'react-hot-toast';
+import { getErrorMessage, loginUser } from '../services/api';
 
 export default function Login() {
-  const [form, setForm] = useState({ email: '', password: '' });
-  const [loading, setLoading] = useState(false);
   const { login } = useAuth();
-  const navigate = useNavigate();
+  const [form, setForm] = useState({ email: '', password: '' });
+  const [problem, setProblem] = useState('');
+  const [sending, setSending] = useState(false);
+  const change = (name) => (event) => setForm({ ...form, [name]: event.target.value });
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setLoading(true);
+  const submit = async (event) => {
+    event.preventDefault();
+    setSending(true);
+    setProblem('');
     try {
-      const res = await loginUser(form);
-      login({
-        user_id: res.data.user_id,
-        email: res.data.email,
-        full_name: res.data.full_name,
-        role: res.data.role,
-        location: res.data.location || ''
-      }, res.data.access_token);
-
-      toast.success(`Welcome back, ${res.data.full_name}!`);
-
-      if (res.data.role === 'farmer') {
-        navigate('/farmer');
-      } else {
-        navigate('/broker');
-      }
-    } catch (err) {
-      toast.error(getErrorMessage(err, 'Login failed!'));
+      const { data } = await loginUser(form);
+      login({  // the wanted page opens by itself once somebody is logged in
+        user_id: data.user_id, email: data.email, full_name: data.full_name, role: data.role, location: data.location || '',
+      }, data.access_token);
+    } catch (error) {
+      setProblem(getErrorMessage(error, 'ALIP cannot be reached. Please check your connection.'));
+      setSending(false);
     }
-    setLoading(false);
   };
 
   return (
-    <AuthShell
-      mode="login"
-      eyebrow="Real-time Farming Intelligence"
-      title="ALIP"
-      subtitle="secure farm access"
-    >
-      <form className="auth-form" onSubmit={handleSubmit}>
-        <h2 className="auth-form-title">Welcome back</h2>
-        <p className="auth-form-subtitle">
-          Login to continue to your agriculture intelligence portal.
-        </p>
-
-        <div className="auth-input-group">
-          <label className="auth-label">Email</label>
-          <input
-            className="auth-input"
-            type="email"
-            placeholder="Enter your email"
-            value={form.email}
-            onChange={(e) => setForm({ ...form, email: e.target.value })}
-            required
-          />
-        </div>
-
-        <div className="auth-input-group">
-          <label className="auth-label">Password</label>
-          <input
-            className="auth-input"
-            type="password"
-            placeholder="Enter your password"
-            value={form.password}
-            onChange={(e) => setForm({ ...form, password: e.target.value })}
-            required
-          />
-        </div>
-
-        <div className="auth-primary-wrap">
-          <div className="auth-primary-ring" />
-          <div className="auth-primary-ring second" />
-          <button
-            className="auth-primary-button"
-            style={{ opacity: loading ? 0.7 : 1 }}
-            type="submit"
-            disabled={loading}
-          >
-            <span className="auth-button-icon">{loading ? '...' : '\u{1F512}'}</span>
-            <span>{loading ? 'Logging in...' : 'Login'}</span>
-          </button>
-        </div>
-
-        <p className="auth-switch">
-          Don't have an account?{' '}
-          <Link to="/register" className="auth-switch-link">
-            Register here
-          </Link>
-        </p>
+    <AuthShell title="Log in" intro="Welcome back.">
+      <form className="form" onSubmit={submit}>
+        {problem && <Note tone="bad" title="You are not logged in" role="alert"><p>{problem}</p></Note>}
+        <Field label="Email">
+          <input type="email" autoComplete="username" required value={form.email} onChange={change('email')} />
+        </Field>
+        <PasswordField autoComplete="current-password" value={form.password} onChange={change('password')} />
+        <button className="btn btn-main btn-big" disabled={sending}>{sending ? 'Logging in…' : 'Log in'}</button>
+        <p className="auth-switch">New here? <Link to="/register">Create an account</Link></p>
       </form>
     </AuthShell>
   );

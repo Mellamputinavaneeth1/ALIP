@@ -24,7 +24,7 @@ TOP_N = 3
 
 FEATURE_LABELS = {
     "N": "Nitrogen (N)",
-    "P": "Phosphorous (P)",
+    "P": "Phosphorus (P)",
     "K": "Potassium (K)",
     "temperature": "Temperature",
     "humidity": "Humidity",

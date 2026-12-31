@@ -1,0 +1,29 @@
+.road { padding: 6px 0 2px; }
+
+/* The line runs from the middle of the first step to the middle of the last one */
+.road-line { position: relative; height: 34px; margin: 0 calc(50% / var(--steps)); }
+.road-line::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 14px; height: 6px; border-radius: 3px;
+  background: repeating-linear-gradient(90deg, var(--line-strong) 0 10px, transparent 10px 20px);
+  opacity: 0.6;
+}
+.road-done {
+  position: absolute; left: 0; top: 14px; width: calc(var(--at) * 100%); height: 6px; border-radius: 3px;
+  background: var(--accent); transition: width 0.7s var(--ease); animation: road-fill 0.7s var(--ease);
+}
+.road-truck {
+  position: absolute; left: calc(var(--at) * 100%); top: 0; display: grid; place-items: center; width: 34px; height: 34px; margin-left: -17px;
+  border-radius: 50%; background: var(--accent); color: #fff; box-shadow: 0 0 0 4px var(--surface);
+  transition: left 0.7s var(--ease); animation: road-drive 0.7s var(--ease);
+}
+.road-cancelled .road-done, .road-cancelled .road-truck { background: var(--ink-2); }
+
+.road ol { display: grid; grid-template-columns: repeat(var(--steps), minmax(0, 1fr)); margin-top: 6px; }
+.road li { color: var(--ink-2); font-size: 0.875rem; text-align: center; }
+.road li strong { display: block; font-weight: 500; }
+.road li > span { display: block; min-height: 1.5em; }
+.road li.road-past { color: var(--ink); }
+.road li.road-past strong { font-weight: 700; }
+
+@keyframes road-fill { from { width: 0; } }
+@keyframes road-drive { from { left: 0; } }

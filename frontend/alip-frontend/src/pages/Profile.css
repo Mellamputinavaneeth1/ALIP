@@ -1,0 +1,15 @@
+.profile-hint { margin-bottom: 16px; }
+
+.switch { display: flex; align-items: center; gap: 14px; padding: 12px 0; cursor: pointer; }
+.switch + .switch { border-top: 1px solid var(--line); }
+.switch-text { flex: 1; min-width: 0; }
+.switch-text strong, .switch-text .muted { display: block; }
+.switch input { position: absolute; opacity: 0; }
+.switch-track { position: relative; flex-shrink: 0; width: 54px; height: 32px; border-radius: 16px; background: var(--line-strong); transition: background-color 0.2s; }
+.switch-track::after {
+  content: ''; position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); transition: transform 0.2s var(--ease);
+}
+.switch input:checked + .switch-track { background: var(--accent); }
+.switch input:checked + .switch-track::after { transform: translateX(22px); }
+.switch input:focus-visible + .switch-track { outline: 3px solid var(--info); outline-offset: 2px; }

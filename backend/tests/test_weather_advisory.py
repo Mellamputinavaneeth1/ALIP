@@ -263,7 +263,9 @@ def test_confirmed_disease_gets_a_plan_only_for_its_owner(client, new_user, fake
 
     (plan,), confirmed = plans(owner)
     assert confirmed and plan["threat_level"] == "HIGH" and "late blight" in plan["spray_action"]
-    assert "02 Jan, 08:30 to 11:30" in plan["spray_action"]
+    assert "Fri, 2 Jan, 8:30 am to 11:30 am" in plan["spray_action"]
+    assert "3 mm of rain is forecast for Sat, 3 Jan." in plan["weather_catalyst"]
+    assert plan["created_at"] == "2026-01-01T00:00:00+00:00"  # the app needs the time zone to show the right day
     assert plans(other) == ([], False)
     assert plans(owner, "Guntur") == ([], False)
 

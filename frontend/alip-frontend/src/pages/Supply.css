@@ -1,0 +1,18 @@
+.supply-choice { max-width: 420px; margin-top: 16px; }
+.supply-result { margin-top: 16px; }
+.supply-result .note { margin: 12px 0 16px; }
+.supply-table td { vertical-align: middle; }
+.supply-table th:nth-child(1) { width: 24%; }
+.supply-table th:nth-child(2) { width: 17%; }
+.supply-name > div { display: flex; align-items: center; gap: 12px; color: var(--accent); }
+.supply-name p { color: var(--ink); line-height: 1.35; }
+.supply-table .supply-link { padding-right: 0; }
+.supply-link .btn { width: 100%; padding-inline: 12px; white-space: nowrap; }
+.supply-limits { display: grid; gap: 4px; margin-top: 10px; }
+
+@media (max-width: 640px) {
+  .supply-choice { max-width: none; }
+  .supply-table .supply-name, .supply-table .supply-link { display: block; }
+  .supply-table .supply-name { font-size: 1.125rem; }
+  .supply-table .supply-link { margin-top: 8px; }
+}

@@ -1,95 +1,18 @@
-/* Shared by the listing and supply screens (Module 5) */
+/* Crops, offers and deals, for farmers and brokers */
 
-.mk-page { min-height: 100vh; background: #f5f6fa; color: #2c3e50; }
-.mk-header {
-  display: flex; align-items: center; gap: 16px; padding: 16px 32px;
-  background: linear-gradient(135deg, #1a472a, #2d6a4f);
-}
-.mk-header-broker { background: linear-gradient(135deg, #1a237e, #283593); }
-.mk-header h1 { margin: 0; color: white; font-size: 22px; }
-.mk-back {
-  padding: 8px 16px; border: none; border-radius: 8px; cursor: pointer;
-  background: rgba(255, 255, 255, 0.2); color: white; font-size: 14px; white-space: nowrap;
-}
-.mk-content { max-width: 1100px; margin: 0 auto; padding: 24px 32px; }
-.mk-narrow { max-width: 640px; margin: 0 auto; }
+.offer-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.offer-head h3 { font-size: 1.125rem; }
 
-.mk-card {
-  background: white; border-radius: 16px; padding: 24px; margin-bottom: 20px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
-}
-.mk-card h2 { margin: 0 0 8px; font-size: 20px; }
-.mk-card h3 { margin: 0; font-size: 17px; }
-.mk-card p { margin: 6px 0; font-size: 14px; overflow-wrap: anywhere; }
-.mk-muted { color: #5f6b76; font-size: 13px; }
-.mk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 20px; }
-.mk-grid .mk-card { margin: 0; }
-.mk-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 10px; }
-.mk-empty { text-align: center; padding: 40px 24px; }
+/* One crop as a card: the buttons stand at the bottom, so they line up beside each other */
+.listings { margin-top: 16px; }
+.listing { display: flex; flex-direction: column; gap: 12px; }
+.listing > * { margin-top: 0 !important; }
+.listing .offer-head { align-items: flex-start; margin-bottom: 0; }
+.listing > .actions { margin-top: auto !important; padding-top: 4px; }
+.listing > .actions .btn { flex: 1 1 auto; padding-inline: 14px; }
 
-.mk-field { display: block; margin-bottom: 16px; font-size: 14px; font-weight: 600; }
-.mk-field input, .mk-field select {
-  display: block; width: 100%; box-sizing: border-box; margin-top: 6px; padding: 11px 12px;
-  border: 2px solid #d5dae0; border-radius: 8px; background: white; color: #2c3e50; font: 400 15px inherit; font-size: 15px;
-}
-.mk-field input:focus, .mk-field select:focus { outline: none; border-color: #257de0; }
-.mk-field small { display: block; margin-top: 4px; color: #5f6b76; font-weight: 400; }
-.mk-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.mk-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
-.mk-filters .mk-field { margin: 0; }
-
-.mk-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.mk-btn {
-  padding: 9px 14px; border: 1px solid #b8c1cb; border-radius: 8px; cursor: pointer;
-  background: white; color: #2c3e50; font-size: 14px; font-weight: 600;
-}
-.mk-btn-main { background: #1b7a43; border-color: #1b7a43; color: white; }
-.mk-page-broker .mk-btn-main, .mk-btn-broker { background: #283593; border-color: #283593; color: white; }
-.mk-btn:disabled { opacity: 0.55; cursor: default; }
-.mk-btn:focus-visible, .mk-back:focus-visible { outline: 3px solid #257de0; outline-offset: 2px; }
-
-.mk-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
-.mk-tabs .mk-btn[aria-pressed="true"] { background: #283593; border-color: #283593; color: white; }
-
-.mk-note { padding: 10px 14px; margin: 0 0 16px; border-radius: 8px; background: #eef4fc; font-size: 14px; }
-.mk-note-warn { background: #fff4e5; }
-.mk-note p { margin: 4px 0; }
-
-.mk-badge {
-  flex-shrink: 0; padding: 3px 10px; border-radius: 10px;
-  background: #e8ecf0; color: #2c3e50; font-size: 12px; font-weight: 600;
-}
-.mk-badge-available { background: #e2f5e9; }
-.mk-badge-reserved { background: #fff0d6; }
-
-.mk-stars button { padding: 2px 4px; border: none; background: none; cursor: pointer; font-size: 28px; line-height: 1.2; color: #b7791f; }
-
-.mk-request { margin-top: 12px; padding: 12px; border-radius: 10px; background: #f5f6fa; }
-
-.mk-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 16px; margin-bottom: 20px; }
-.mk-stat { background: white; border-radius: 12px; padding: 16px; text-align: center; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08); }
-.mk-stat strong { display: block; font-size: 22px; }
-
-.mk-table-wrap { overflow-x: auto; }
-.mk-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-.mk-table th { text-align: left; padding: 10px 12px; color: #283593; font-size: 13px; border-bottom: 2px solid #e3e7ec; }
-.mk-table td { padding: 12px; border-bottom: 1px solid #eceff2; vertical-align: top; }
-.mk-table .mk-muted { display: block; }
-.mk-bar { height: 8px; min-width: 110px; margin-top: 6px; }
-.mk-bar span { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; background: #257de0; }
-
-.mk-notice { padding: 18px 22px; margin-bottom: 12px; border-left: 5px solid transparent; }
-.mk-notice-new { border-left-color: #257de0; }
-.mk-badge-warning { background: #fff0d6; }
-.mk-badge-danger { background: #fde0e0; }
-
-@media (max-width: 640px) {
-  .mk-header { padding: 14px 16px; }
-  .mk-header h1 { font-size: 18px; }
-  .mk-content { padding: 16px; }
-  .mk-card { padding: 18px; }
-  .mk-table thead { display: none; }
-  .mk-table tr { display: block; padding: 10px 0; border-bottom: 1px solid #dfe4e9; }
-  .mk-table td { display: block; padding: 4px 0; border: none; }
-  .mk-table td::before { content: attr(data-label) ": "; color: #5f6b76; font-size: 13px; }
-}
+.deal { display: grid; gap: 8px; padding: 14px; border-radius: var(--radius-s); background: var(--accent-soft); }
+.deal .btn { border-color: var(--accent); background: var(--surface); }
+.agreed { display: grid; justify-items: center; gap: 14px; text-align: center; }
+.total { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.total strong { font-size: 1.5rem; }

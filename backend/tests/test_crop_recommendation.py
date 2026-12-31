@@ -5,7 +5,8 @@ import datetime
 import numpy as np
 import pytest
 
-from data.crop_agronomy import CROP_SEASONS
+from data.crop_agronomy import CROP_AGRONOMY, CROP_SEASONS
+from data.market_info import SUPPORT_PRICE
 from data.regions import REGIONS
 from services.crop_inputs import find_place, get_climate, get_soil
 from services.crop_service import CROP_INFO, MODEL_INFO, crop_model, current_season, label_encoder
@@ -241,3 +242,12 @@ def test_a_district_in_every_state_gives_an_answer_or_a_clear_reason():
                 location=f"{district['district_name']}, {district['state']}", season=season
             ))
             assert result["success"] or result["error"]
+
+def test_support_prices_are_the_same_as_on_the_sell_form():
+    shared = {crop: price for crop, price in SUPPORT_PRICE.items() if crop in CROP_AGRONOMY}
+    assert shared and shared == {crop: CROP_AGRONOMY[crop]["msp_per_qtl"] for crop in shared}
+
+
+@pytest.mark.parametrize("crop", ["mothbeans", "kidneybeans", "muskmelon"])
+def test_no_support_price_is_invented(crop):
+    assert CROP_AGRONOMY[crop]["msp_per_qtl"] == "Market-linked"

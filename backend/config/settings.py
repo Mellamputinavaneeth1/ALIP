@@ -3,6 +3,7 @@
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
@@ -33,6 +34,11 @@ class Settings:
     @property
     def uses_local_storage(self) -> bool:
         return self.storage_mode == "local"
+
+    @property
+    def is_online(self) -> bool:
+        """True once a website outside this computer may call the API."""
+        return any(urlsplit(origin).hostname not in ("localhost", "127.0.0.1") for origin in self.allowed_origins)
 
 
 def load_settings(env=os.environ) -> Settings:

@@ -5,7 +5,7 @@
 >
 > | This report says | Finished system |
 > |---|---|
-> | Disease detection works | The trained EfficientNet-B0 file is missing. The app gives no diagnosis until it is added |
+> | Disease detection works | A new EfficientNet-B0 model (31 December 2026) gave right answers for 68% of field photos and 99% of laboratory photos. The app shows results only as possibilities and names no products |
 > | Soil values by district | Soil and rainfall by location are rough estimates, so those recommendations are weak |
 > | Crop model accuracy | 99.3% on its own dataset, not on real farms |
 > | District model for all of India | 8 states, with records up to 2014 |

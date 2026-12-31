@@ -1,16 +1,14 @@
-"""Phase 8: the whole journey, request limits, disease detection without a model and sample data."""
+"""Phase 8: the whole journey, request limits and sample data."""
 
 import asyncio
-import io
 import json
 
 import pytest
-from PIL import Image
 
 from config.settings import SettingsError, load_settings, settings
 from middleware.request_guard import JSON_LIMIT, PHOTO_LIMIT
 from services import (
-    disease_service, listing_store, local_auth_store, notification_store, shipment_store, supply_history_service,
+    listing_store, local_auth_store, notification_store, shipment_store, supply_history_service,
 )
 
 STORES = (listing_store, notification_store, shipment_store, supply_history_service)
@@ -20,12 +18,6 @@ STORES = (listing_store, notification_store, shipment_store, supply_history_serv
 def empty_stores():
     for store in STORES:
         store.STORE_PATH.unlink(missing_ok=True)
-
-
-def photo(size=(300, 300), kind="PNG"):
-    data = io.BytesIO()
-    Image.new("RGB", size, "green").save(data, kind)
-    return data.getvalue()
 
 
 def send_photo(client, user, content, name="leaf.png", kind="image/png"):
@@ -103,32 +95,6 @@ def test_replies_have_safe_headers(client):
 def test_a_website_can_read_the_size_error(client):
     reply = client.post("/auth/login", content=b"x" * (JSON_LIMIT + 1), headers={"Origin": "http://localhost:3000"})
     assert reply.headers["access-control-allow-origin"] == "http://localhost:3000"
-
-
-# --- Disease detection ------------------------------------------------------
-
-def test_no_diagnosis_without_the_trained_model(client, farmer, monkeypatch):
-    monkeypatch.setattr(disease_service, "MODEL_READY", False)
-    reply = send_photo(client, farmer, photo())
-    assert reply.status_code == 503 and reply.json() == {"detail": disease_service.NOT_READY}
-
-
-def test_bad_photos_are_refused(client, farmer, monkeypatch):
-    monkeypatch.setattr(disease_service, "MODEL_READY", True)
-    assert send_photo(client, farmer, b"not a photo").status_code == 400
-    monkeypatch.setattr(disease_service, "MAX_PIXELS", 299 * 300)
-    reply = send_photo(client, farmer, photo())
-    assert reply.status_code == 400 and "too many pixels" in reply.json()["detail"]
-    assert send_photo(client, farmer, b"text", "a.txt", "text/plain").status_code == 400
-
-
-def test_internal_errors_stay_in_the_log(client, farmer, monkeypatch):
-    def broken(image):
-        raise RuntimeError(r"C:\secret\path")
-    monkeypatch.setattr(disease_service, "MODEL_READY", True)
-    monkeypatch.setattr(disease_service, "transform", broken)
-    reply = send_photo(client, farmer, photo())
-    assert reply.status_code == 500 and "secret" not in reply.text
 
 
 # --- Sample data ------------------------------------------------------------

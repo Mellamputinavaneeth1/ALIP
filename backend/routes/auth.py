@@ -18,6 +18,21 @@ FARMER_STORAGE_ERROR = HTTPException(
 )
 
 
+def address_of(request: Request) -> str:
+    return request.client.host if request.client else ""
+
+
+def refuse_if_too_many(limiter: login_limiter.Limiter, key, message: str) -> None:
+    wait = limiter.seconds_until_allowed(key)
+    if wait:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=message,
+            headers={"Retry-After": str(wait)},
+        )
+    limiter.record_attempt(key)
+
+
 def storage_record(storage: StorageCapacity) -> dict:
     return {**storage.model_dump(), "last_updated": datetime.now(timezone.utc)}
 
@@ -36,7 +51,16 @@ def public_profile(user: dict) -> dict:
 
 
 @router.post("/register")
-async def register(user: UserRegister):
+async def register(user: UserRegister, request: Request):
+    refuse_if_too_many(
+        login_limiter.registrations, address_of(request),
+        "Too many new accounts from this connection. Please try again in an hour.",
+    )
+    return await create_account(user)
+
+
+async def create_account(user: UserRegister) -> dict:
+    """Without the limit, so the demo data can use it too."""
     if user.storage_capacity and user.role is not UserRole.broker:
         raise FARMER_STORAGE_ERROR
 
@@ -67,15 +91,8 @@ async def register(user: UserRegister):
 
 @router.post("/login", response_model=LoginResponse)
 async def login(credentials: UserLogin, request: Request):
-    limit_key = (request.client.host if request.client else "", credentials.email)
-    wait = login_limiter.seconds_until_allowed(limit_key)
-    if wait:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Too many failed logins. Please try again in 15 minutes.",
-            headers={"Retry-After": str(wait)},
-        )
-    login_limiter.record_attempt(limit_key)
+    limit_key = (address_of(request), credentials.email)
+    refuse_if_too_many(login_limiter.logins, limit_key, "Too many failed logins. Please try again in 15 minutes.")
 
     user = await user_store.find_by_email(credentials.email)
     password_ok = await run_in_threadpool(
@@ -87,7 +104,7 @@ async def login(credentials: UserLogin, request: Request):
             detail="Invalid email or password",
         )
 
-    login_limiter.clear(limit_key)
+    login_limiter.logins.clear(limit_key)
     return {**public_profile(user), "access_token": create_access_token(str(user["_id"]))}
 
 

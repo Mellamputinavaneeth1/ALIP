@@ -4,7 +4,7 @@ import { getUnreadNotifications } from '../services/api';
 import { useAuth } from './AuthContext';
 
 const CHECK_EVERY_MS = 30 * 1000;
-const NOTHING = { unread: 0, newest: null };
+const NOTHING = { unread: 0, newest: null, arrivals: 0 };  // arrivals: how often something new came in
 
 const NotificationContext = createContext(NOTHING);
 
@@ -23,9 +23,10 @@ export function NotificationProvider({ children }) {
       if (current.current !== userId) return;  // logged out or changed user meanwhile
       const isNew = newest.current !== undefined && data.newest && data.newest !== newest.current
         && (!newest.current || new Date(data.newest) > new Date(newest.current));
-      if (isNew && data.unread > 0) toast('You have a new notification', { icon: '🔔', id: 'new-notification' });
+      const arrived = isNew && data.unread > 0;
+      if (arrived) toast('You have a new alert', { icon: '🔔', id: 'new-notification' });
       newest.current = data.newest;
-      setState({ unread: data.unread, newest: data.newest });
+      setState((before) => ({ unread: data.unread, newest: data.newest, arrivals: before.arrivals + (arrived ? 1 : 0) }));
     } catch {
       // The next check tries again. An expired login is handled in api.js.
     }
@@ -59,3 +60,14 @@ export function NotificationProvider({ children }) {
 }
 
 export const useNotifications = () => useContext(NotificationContext);
+
+/** Runs `action` when an alert arrives while the page is open, so an offer or an answer appears by itself. */
+export function useOnAlert(action) {
+  const { arrivals } = useNotifications();
+  const seen = useRef(arrivals);
+  useEffect(() => {
+    const isNew = arrivals > seen.current;
+    seen.current = arrivals;
+    if (isNew) action();
+  }, [arrivals, action]);
+}
