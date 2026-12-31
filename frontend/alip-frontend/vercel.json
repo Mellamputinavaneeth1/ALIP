@@ -1,0 +1,17 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "create-react-app",
+  "buildCommand": "if [ -z \"$REACT_APP_API_URL\" ]; then echo 'REACT_APP_API_URL is missing: the address of the ALIP backend'; exit 1; fi; npm run build",
+  "outputDirectory": "build",
+  "rewrites": [{ "source": "/((?!static/).*)", "destination": "/index.html" }],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+      ]
+    }
+  ]
+}

@@ -458,7 +458,7 @@ A module is done only when its acceptance checks pass, its automated tests pass,
 - [x] 8.2 Run a security check: roles, ownership, secrets and input limits.
 - [x] 8.3 Create clearly labelled demo data for the presentation.
 - [x] 8.4 Regenerate every figure from saved measurements. Figure 7 was drawn from random numbers.
-- [ ] 8.5 Deploy, then repeat the main tests on the live site. **Waiting** for a hosting account and keys.
+- [ ] 8.5 Deploy, then repeat the main tests on the live site. The setup is ready and described in [HOSTING.md](HOSTING.md). **Waiting** for the Railway and Vercel accounts.
 - [x] 8.6 Update the document and the three older reports to match the finished system.
 
 **Result**
@@ -469,12 +469,12 @@ A module is done only when its acceptance checks pass, its automated tests pass,
   - Without the trained model there is no diagnosis. Before, the app used random weights.
   - Error messages no longer show internal details, and replies carry safe headers.
   - No keys or database addresses were found in the files or the Git history. One old file with local test accounts, `backend/data/local_users.json`, is still in the history.
-- **Before going online:** new registrations are now limited (20 an hour from one address) and `/docs` is switched off for a real website. Still open: these counts are kept per server process, the hosting service must pass on the real addresses of visitors (see README), and login tokens are kept in the browser's local storage.
+- **Before going online:** new registrations are now limited (20 an hour from one address) and `/docs` is switched off for a real website. Still open: these counts are kept per server process, `CLIENT_IP_HEADER` must be set on the hosting service (see README), and login tokens are kept in the browser's local storage.
 - **Demo data (8.3):** `scripts/run_demo.py`. Names end with "(demo)" and every page shows a "Demo data" bar. It only works with local files, so it cannot mix with real data.
 - **Figures (8.4):** six new figures, drawn only from saved results. The old ones are in `backend/journal_figures/old/` with the reason why they must not be used.
 - **Factor test:** it used random markets before. It now uses real rankings. Four of the seven factors cannot be judged on an empty platform.
 - **Reports (8.6):** the corrected document is `docs/ALIP_Complete_Project_Documentation.md`. Section 14 lists the differences and Section 18 the results. The three older reports have a correction note at the top, and their clearest errors are fixed. They still contain other claims from the plan of October 2026.
-- **Waiting (8.5):** needs a hosting account, a MongoDB address and the keys.
+- **Waiting (8.5):** needs the Railway and Vercel accounts. The server image could not be built here, because Docker is not installed. The first build on Railway is its real test.
 
 ---
 

@@ -30,6 +30,7 @@ class Settings:
     local_data_dir: Path
     allowed_origins: tuple[str, ...]
     demo_data: bool = False
+    client_ip_header: str = ""
 
     @property
     def uses_local_storage(self) -> bool:
@@ -94,6 +95,7 @@ def load_settings(env=os.environ) -> Settings:
         local_data_dir=Path(get("LOCAL_DATA_DIR") or BACKEND_DIR / "data"),
         allowed_origins=origins,
         demo_data=demo_data,
+        client_ip_header=get("CLIENT_IP_HEADER"),
     )
 
 

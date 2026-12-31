@@ -15,6 +15,7 @@ os.environ.update(
     ACCESS_TOKEN_EXPIRE_MINUTES="30",
     WEATHER_API_KEY="",
     GEMINI_API_KEY="",
+    CLIENT_IP_HEADER="",
 )
 
 import pytest
