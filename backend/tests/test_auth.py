@@ -1,6 +1,7 @@
 """Module 1 checks: accounts, tokens, roles and ownership."""
 
 import asyncio
+import dataclasses
 import re
 from datetime import datetime, timedelta, timezone
 
@@ -11,6 +12,7 @@ from pymongo.errors import ConnectionFailure, DuplicateKeyError
 from config.settings import SettingsError, load_settings, settings
 from tests.conftest import PASSWORD
 from main import app
+from routes import auth
 from services import disease_scan_store, login_limiter, user_store
 
 PUBLIC = {("GET", "/"), ("GET", "/health/database"), ("POST", "/auth/register"), ("POST", "/auth/login")}
@@ -180,6 +182,22 @@ def test_new_accounts_are_limited(client, monkeypatch):
     later = login_limiter.time.monotonic() + login_limiter.REGISTRATION_SECONDS + 1
     monkeypatch.setattr(login_limiter.time, "monotonic", lambda: later)
     assert register(client, email="one-more@example.com").status_code == 200
+
+
+def test_limits_count_each_visitor_behind_a_hosting_service(client, monkeypatch):
+    def sign_up(number, address):
+        body = {"full_name": "Visitor", "email": f"visitor{number}@example.com", "password": PASSWORD, "role": "farmer"}
+        return client.post("/auth/register", json=body, headers={"X-Real-IP": address}).status_code
+    limit = login_limiter.MAX_REGISTRATIONS
+
+    monkeypatch.setattr(auth, "settings", dataclasses.replace(auth.settings, client_ip_header="X-Real-IP"))
+    assert [sign_up(n, "203.0.113.1") for n in range(limit + 1)] == [200] * limit + [429]
+    assert sign_up("-other", "203.0.113.2") == 200
+
+    # Without the setting the header is ignored, so nobody can invent addresses
+    login_limiter.reset()
+    monkeypatch.setattr(auth, "settings", dataclasses.replace(auth.settings, client_ip_header=""))
+    assert [sign_up(f"-invented{n}", f"203.0.113.{n}") for n in range(limit + 1)] == [200] * limit + [429]
 
 
 def test_successful_login_resets_the_count(client, new_user):

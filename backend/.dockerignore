@@ -1,0 +1,13 @@
+# Only what the server needs, so keys and local accounts can never get into the image
+*
+!main.py
+!requirements.txt
+!config
+!data
+!middleware
+!ml
+!models
+!routes
+!services
+data/local_*
+**/__pycache__

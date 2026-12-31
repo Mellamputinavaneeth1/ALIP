@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.concurrency import run_in_threadpool
 
 from config.security import create_access_token, hash_password, verify_password
+from config.settings import settings
 from middleware.auth_middleware import get_current_user
 from models.user import (
     LoginResponse, ProfileUpdate, StorageCapacity, UserLogin, UserRegister, UserResponse, UserRole,
@@ -19,6 +20,10 @@ FARMER_STORAGE_ERROR = HTTPException(
 
 
 def address_of(request: Request) -> str:
+    # Behind a hosting service, request.client is the service. It names the visitor in a header.
+    visitor = request.headers.get(settings.client_ip_header, "") if settings.client_ip_header else ""
+    if visitor:
+        return visitor
     return request.client.host if request.client else ""
 
 

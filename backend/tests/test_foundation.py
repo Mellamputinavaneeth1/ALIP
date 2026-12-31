@@ -1,6 +1,8 @@
 """Phase 0 checks: settings, shared tables, local mode and app startup."""
 
 import asyncio
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -122,3 +124,11 @@ def test_indexes_are_created_with_a_unique_day(monkeypatch):
     asyncio.run(service.create_indexes())
     assert [name for name, _ in calls[0][0]] == ["region", "crop", "date"]
     assert calls[0][1]["unique"] is True
+
+def test_server_image_has_every_folder_the_app_uses():
+    backend = Path(__file__).resolve().parents[1]
+    kept = {line[1:].strip() for line in (backend / ".dockerignore").read_text(encoding="utf-8").splitlines() if line.startswith("!")}
+    files = [Path(module.__file__) for module in list(sys.modules.values()) if getattr(module, "__file__", None)]
+    used = {file.relative_to(backend).parts[0] for file in files if file.is_relative_to(backend)}
+    assert {"main.py", "ml", "services"} <= used  # the app is loaded
+    assert used - {"venv", "tests"} <= kept
